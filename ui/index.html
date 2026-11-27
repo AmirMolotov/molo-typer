@@ -7,6 +7,7 @@
   <title>Molo Typer</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/jsmediatags.min.js" defer></script>
+  <script src="/bundles.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -23,6 +24,7 @@
         <p>Play a song. Type the lyrics.</p>
         <nav class="menu-actions" aria-label="Main menu">
           <button type="button" class="menu-action menu-play" id="open-library"><span class="play-icon" aria-hidden="true"></span> Play a song</button>
+          <button type="button" class="menu-action" id="menu-manager"><span class="library-icon" aria-hidden="true"></span> Library</button>
           <button type="button" class="menu-action" id="open-setup"><span class="plus-icon" aria-hidden="true"></span> Add a song</button>
         </nav>
       </div>
@@ -43,12 +45,37 @@
           </div>
           <p id="difficulty-detail">Type in lowercase. Skip words in parentheses.</p>
         </fieldset>
-        <button type="button" class="secondary" id="library-add">Add a song</button>
+        <div class="library-toolbar-actions">
+          <button type="button" class="secondary" id="open-manager">Library</button>
+          <button type="button" class="secondary" id="library-add">Add a song</button>
+        </div>
       </div>
       <div class="library">
         <p id="library-status" class="source-status" role="status"></p>
         <ul id="saved-songs"></ul>
       </div>
+    </section>
+
+    <section class="setup library-manager" id="library-manager" aria-labelledby="manager-title" hidden>
+      <button id="manager-back" class="subtle" type="button">Back to main menu</button>
+      <h1 id="manager-title" tabindex="-1">Library</h1>
+      <div class="manager-tools">
+        <label class="file-control"><input id="import-bundles" type="file" accept=".molobundle" multiple aria-label="Import song bundles"><span>Import bundles</span></label>
+        <button id="export-bundle" class="primary" type="button" disabled>Export selected</button>
+        <button id="delete-songs" class="secondary" type="button" disabled>Delete selected</button>
+      </div>
+      <p id="manager-status" class="source-status" role="status"></p>
+      <p id="manager-empty" class="source-status" hidden>Import a bundle or add your first song from Song select.</p>
+      <table id="manager-table" hidden>
+        <thead>
+          <tr>
+            <th scope="col"><input id="select-all-songs" type="checkbox" aria-label="Select all songs"></th>
+            <th scope="col">Song</th>
+            <th scope="col">Date added</th>
+          </tr>
+        </thead>
+        <tbody id="manager-songs"></tbody>
+      </table>
     </section>
 
     <section class="setup" id="setup" aria-labelledby="setup-title" hidden>
@@ -89,7 +116,7 @@
     <section class="listen" id="listen" aria-labelledby="listen-title" hidden>
       <div class="listen-toolbar">
         <button id="listen-back" type="button" class="secondary">Song select</button>
-        <button id="listen-practice" type="button" class="primary">Practice this song</button>
+        <button id="listen-play-track" type="button" class="primary">Play this song</button>
       </div>
       <section class="listen-player" aria-label="Music player">
         <div class="listen-heading">
@@ -100,13 +127,13 @@
           </div>
         </div>
         <audio id="listen-audio" preload="metadata"></audio>
-        <div class="listen-timeline">
-          <span class="listen-time" aria-hidden="true"><strong id="listen-elapsed">0:00</strong>Elapsed</span>
+        <div class="song-timeline">
+          <span class="song-time" aria-hidden="true"><strong id="listen-elapsed">0:00</strong>Elapsed</span>
           <div class="seek-control">
-            <progress id="listen-progress" max="1" value="0" aria-hidden="true"></progress>
+            <progress id="listen-progress" class="song-progress" max="1" value="0" aria-hidden="true"></progress>
             <input id="listen-seek" type="range" min="0" max="1" step="any" value="0" aria-label="Song position" disabled>
           </div>
-          <span class="listen-time" aria-hidden="true"><strong id="listen-remaining">—</strong>Remaining</span>
+          <span class="song-time" aria-hidden="true"><strong id="listen-remaining">—</strong>Remaining</span>
         </div>
         <div class="listen-controls">
           <div class="listen-transport" role="group" aria-label="Playback">
@@ -124,7 +151,7 @@
     <div id="session" hidden>
     <div class="intro">
       <div>
-        <h1>Typing practice</h1>
+        <h1>Play</h1>
         <p>The next clip starts as soon as you match the lyric.</p>
       </div>
       <div class="progress" aria-label="Session progress">
@@ -133,7 +160,7 @@
       </div>
     </div>
 
-    <section class="studio" aria-label="Practice clip">
+    <section class="studio" aria-label="Typing game">
       <div class="player">
         <button id="play" class="play-button" type="button" aria-label="Play clip" disabled><span class="play-icon" aria-hidden="true"></span></button>
         <div id="track-cover" class="cover-slot track-cover" hidden></div>
@@ -143,10 +170,15 @@
           <span id="track-bpm"></span>
         </div>
         <canvas id="wave" height="42" aria-hidden="true"></canvas>
-        <span id="time" class="time">0:00 / 0:00</span>
+        <span id="time" class="time">Clip 0:00 / 0:00</span>
+        <div class="song-timeline">
+          <span class="song-time" aria-hidden="true"><strong id="game-elapsed">0:00</strong>Elapsed</span>
+          <progress id="game-progress" class="song-progress" max="1" value="0" aria-label="Song progress"></progress>
+          <span class="song-time" aria-hidden="true"><strong id="game-remaining">—</strong>Remaining</span>
+        </div>
       </div>
 
-      <div class="scoreboard" aria-label="Practice stats">
+      <div class="scoreboard" aria-label="Run stats">
         <div><span>Score</span><strong id="score">0</strong></div>
         <div><span>Clean streak</span><strong id="streak">0</strong></div>
         <div title="Correct characters per minute, divided by five"><span>WPM</span><strong id="wpm-value">—</strong></div>
@@ -173,7 +205,15 @@
     </section>
     </div>
   </main>
-  <dialog id="results" class="results" aria-labelledby="results-title" aria-describedby="results-track">
+  <dialog id="confirm-delete" class="modal" aria-labelledby="delete-title" aria-describedby="delete-detail">
+    <h2 id="delete-title">Delete selected songs?</h2>
+    <p id="delete-detail">This removes the selected songs, their files, and their scores from your library.</p>
+    <form method="dialog" class="modal-actions">
+      <button id="cancel-delete" class="secondary" type="submit" value="cancel" autofocus>Cancel</button>
+      <button id="accept-delete" class="primary danger" type="submit" value="delete">Delete</button>
+    </form>
+  </dialog>
+  <dialog id="results" class="modal results" aria-labelledby="results-title" aria-describedby="results-track">
     <h2 id="results-title" tabindex="-1">Track complete</h2>
     <p id="results-track" class="results-track" dir="auto"></p>
     <dl class="results-score">
@@ -187,7 +227,7 @@
       <div><dt>Clean lines</dt><dd id="results-clean"></dd></div>
     </dl>
     <p id="results-status" class="source-status" role="status"></p>
-    <div class="results-actions">
+    <div class="modal-actions">
       <button id="pick-song" class="secondary" type="button">Pick another song</button>
       <button id="try-again" class="primary" type="button">Try again</button>
     </div>

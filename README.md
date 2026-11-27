@@ -6,17 +6,25 @@ A Windows desktop typing game that follows your song, one LRC timestamp at a tim
 
 Download the Windows ZIP from [Releases](https://github.com/AmirMolotov/molo-typer/releases), extract it, and open `molo-typer.exe`. The app uses the Microsoft Edge WebView2 runtime.
 
-From the project folder, run `cargo run` with Rust 1.88 or newer, the Windows C++ Build Tools, and the Microsoft Edge WebView2 runtime installed. Use `cargo test` to check the LRC parser and the embedded Rune matching rule.
+From the project folder, run `cargo run` with Rust 1.88 or newer, the Windows C++ Build Tools with the Windows SDK, and the Microsoft Edge WebView2 runtime installed. Use `cargo test` to check the LRC parser and the embedded Rune matching rule.
 
 ## Play
 
 1. Choose **Add a song** to select an MP3 and its matching UTF-8 `.lrc` file. The app fills in the title and artist from the MP3 tags when available. Review the names, add optional cover art, and select **Save song**.
-2. In **Song select**, choose a difficulty and select **Practice**. Select **Listen** to hear the full song while following the highlighted lyrics and seeing how much time has elapsed and how much remains. Use the progress bar, the 10-second skip buttons, or a lyric line to seek.
-3. Type the lyric anywhere in the practice window. Correct characters brighten as you type. A blinking cursor marks your position in the smaller line beneath the lyric. The next two lyrics appear in muted text below it.
+2. In **Song select**, choose a difficulty and select **Play**. Select **Listen** to hear the full song while following the highlighted lyrics. Use the seek bar, the 10-second skip buttons, or a lyric line to jump to a timestamp.
+3. Type the lyric anywhere in the window. Correct characters brighten as you type. A blinking cursor marks your position, and the next two lyrics appear below it. Both **Play** and **Listen** show elapsed and remaining time for the full song.
 4. A correct line starts the next clip immediately. If the audio ends first, the app waits for you to finish typing. Click **Replay** or press **Esc** to hear the current clip again.
 5. At the end, review your score, misses, accuracy, typing speed, time, and clean lines. Choose **Try again** or **Pick another song**.
 
 The library stores your audio, lyrics, and optional cover art in the app’s local WebView2 profile at `%LOCALAPPDATA%\Molo Typer\WebView2`. Cover art can be PNG, JPEG, WebP, or GIF. MP3 tag detection uses [jsmediatags](https://github.com/aadsm/jsmediatags) under the BSD 3-Clause license.
+
+## Manage your library
+
+Open **Library** from the main menu or Song select to see your songs, artists, and dates added. Songs saved before date tracking show **Unknown**.
+
+Select one or more songs and choose **Export**. Pick a name and folder for the `.molobundle` file, then select **Save**. Choose **Import bundles** to add songs from one or more of those files. A bundle includes the MP3, timed lyrics, optional cover art, song details, and any known date added. Imports add copies to your library and retain the addition date from the bundle when available.
+
+Select one or more songs and choose **Delete selected** to remove them and their scores from the library. Confirm the deletion in the dialog.
 
 ## Difficulty and scoring
 

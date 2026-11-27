@@ -15,6 +15,14 @@ const removeCover = byId("remove-cover");
 const songName = byId("song-name");
 const artistName = byId("artist-name");
 const library = byId("saved-songs");
+const managerSongs = byId("manager-songs");
+const selectAllSongs = byId("select-all-songs");
+const importBundles = byId("import-bundles");
+const exportBundle = byId("export-bundle");
+const deleteSongs = byId("delete-songs");
+const confirmDelete = byId("confirm-delete");
+const managerBack = byId("manager-back");
+const selectedSongs = new Set();
 const difficultyField = byId("difficulty");
 const reward = byId("reward");
 const cue = byId("cue");
@@ -27,6 +35,7 @@ const listenProgress = byId("listen-progress");
 const listenRewind = byId("listen-rewind");
 const listenForward = byId("listen-forward");
 const listenVolume = byId("listen-volume");
+const gameProgress = byId("game-progress");
 const context = new AudioContext();
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const characters = (value) => Array.from(segmenter.segment(value.normalize("NFC")), ({ segment }) => segment);
@@ -37,6 +46,7 @@ const difficulties = {
 const number = new Intl.NumberFormat();
 const percentage = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
 const finishDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const addedDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
 let nextRequest = 0;
 const requests = new Map();
@@ -54,7 +64,7 @@ function host(action, fields) {
     const id = ++nextRequest;
     const timeout = setTimeout(() => {
       requests.delete(id);
-      reject(new Error("The practice engine took too long to respond."));
+      reject(new Error("The game engine took too long to respond."));
     }, 8000);
     requests.set(id, { resolve, reject, timeout });
     window.ipc.postMessage(JSON.stringify({ id, action, ...fields }));
@@ -96,12 +106,29 @@ const finishTime = (milliseconds) => `${clock(milliseconds / 1000)}.${String(Mat
 const bpmLabel = (bpm) => bpm === undefined ? "Finding BPM…" : bpm === null ? "BPM unavailable" : `≈${bpm} BPM`;
 const upcoming = byId("up-next");
 
+function renderSongTime(prefix, position, duration) {
+  const elapsed = byId(`${prefix}-elapsed`);
+  const remaining = byId(`${prefix}-remaining`);
+  const passed = clock(position);
+  const left = duration === undefined ? "—" : clock(Math.max(0, Math.floor(duration) - Math.floor(position)));
+  if (elapsed.textContent !== passed) elapsed.textContent = passed;
+  if (remaining.textContent !== left) remaining.textContent = left;
+  return duration === undefined ? "Unavailable" : `${passed} elapsed, ${left} remaining, ${clock(duration)} total`;
+}
+
 function showPage(page) {
   if (page !== "listen") stopListening();
-  for (const id of ["menu", "song-library", "setup", "listen", "session"]) byId(id).hidden = id !== page;
+  for (const id of ["menu", "song-library", "library-manager", "setup", "listen", "session"]) byId(id).hidden = id !== page;
   byId("topbar").hidden = page === "menu";
+  if (page === "library-manager") renderLibraryManager();
   window.scrollTo(0, 0);
   if (page !== "session") byId(page).querySelector("h1").focus();
+}
+
+function openManager(from) {
+  managerBack.dataset.page = from;
+  managerBack.textContent = from === "menu" ? "Back to main menu" : "Back to song select";
+  showPage("library-manager");
 }
 
 function normalLyric(lyric) {
@@ -200,8 +227,15 @@ function draw() {
     ctx.roundRect(position, (height - size) / 2, Math.min(3, width / count), size, 1.5);
     ctx.fill();
   }
-  const label = `${clock(played)} / ${clock(length)}`;
+  const label = `Clip ${clock(played)} / ${clock(length)}`;
   if (byId("time").textContent !== label) byId("time").textContent = label;
+  if (chunk()) {
+    const duration = session.buffer.duration;
+    const position = Math.min(duration, chunk().start + played);
+    gameProgress.value = position;
+    const songTime = renderSongTime("game", position, duration);
+    if (gameProgress.getAttribute("aria-valuetext") !== songTime) gameProgress.setAttribute("aria-valuetext", songTime);
+  }
   if (source) frame = requestAnimationFrame(draw);
 }
 
@@ -511,9 +545,11 @@ function updateSetup() {
   save.disabled = busy || !audioFile || !lrcFile || !songName.value.trim() || !artistName.value.trim();
   difficultyField.disabled = busy;
   song.disabled = lrc.disabled = cover.disabled = removeCover.disabled = songName.disabled = artistName.disabled = busy;
-  byId("change").disabled = byId("library-add").disabled = busy;
-  byId("listen-practice").disabled = byId("listen-back").disabled = busy;
+  byId("change").disabled = byId("library-add").disabled = byId("open-manager").disabled = busy;
+  byId("listen-play-track").disabled = byId("listen-back").disabled = busy;
   for (const button of library.querySelectorAll("button")) button.disabled = busy;
+  importBundles.disabled = managerBack.disabled = busy;
+  updateManagerSelection();
 }
 
 async function prepareTrack(audio, lyrics, copyFiles = false) {
@@ -565,10 +601,16 @@ function analyzeTempo(buffer) {
 async function updateTrackTempo(track, buffer) {
   const bpm = await analyzeTempo(buffer);
   if (session === track) byId("track-bpm").textContent = bpmLabel(bpm);
-  const entry = savedSongs.find((song) => song.id === track.id);
-  if (!entry) return;
   try {
-    await libraryRequest("readwrite", (store) => store.put({ ...entry, bpm }));
+    const saved = await libraryRequest("readwrite", (store) => {
+      const request = store.get(track.id);
+      request.onsuccess = () => {
+        if (request.result) store.put({ ...request.result, bpm });
+      };
+      return request;
+    });
+    const entry = savedSongs.find((song) => song.id === track.id);
+    if (!saved || !entry) return;
     entry.bpm = bpm;
     renderLibrary();
   } catch {
@@ -600,6 +642,7 @@ function openTrack({ id, audio, lyrics, title, artist, bpm, cover: artwork }, re
       original.map((cue) => ({ ...cue, lyric: normalLyric(cue.lyric) })).filter((cue) => cue.lyric) : original;
     if (!chunks.length) throw new Error("This track has only parenthetical lyrics. Choose Hard to play it.");
     session = { id, title, buffer, chunks, difficulty };
+    gameProgress.max = buffer.duration;
     byId("track-title").textContent = title;
     byId("track-title").title = title;
     byId("track-artist").textContent = artist || "Local audio";
@@ -619,6 +662,154 @@ function libraryStatus(message, error = false) {
   element.classList.toggle("error", error);
 }
 
+function managerStatus(message, error = false) {
+  const element = byId("manager-status");
+  element.textContent = message;
+  element.classList.toggle("error", error);
+}
+
+function updateManagerSelection() {
+  const count = selectedSongs.size;
+  selectAllSongs.checked = count > 0 && count === savedSongs.length;
+  selectAllSongs.indeterminate = count > 0 && count < savedSongs.length;
+  selectAllSongs.disabled = busy || !savedSongs.length;
+  exportBundle.disabled = deleteSongs.disabled = busy || !count;
+  exportBundle.textContent = count ? `Export ${number.format(count)} ${count === 1 ? "song" : "songs"}` : "Export selected";
+  for (const checkbox of managerSongs.querySelectorAll("input")) {
+    checkbox.checked = selectedSongs.has(Number(checkbox.value));
+    checkbox.disabled = busy;
+  }
+}
+
+function renderLibraryManager() {
+  const songs = [...savedSongs].sort((a, b) => (b.addedAt ?? -1) - (a.addedAt ?? -1));
+  managerSongs.replaceChildren(...songs.map((entry) => {
+    const row = document.createElement("tr");
+    const pick = row.insertCell();
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.value = entry.id;
+    checkbox.setAttribute("aria-label", `Select ${entry.title} by ${entry.artist}`);
+    pick.append(checkbox);
+    const track = row.insertCell();
+    const cover = document.createElement("div");
+    cover.className = "cover-slot";
+    if (entry.cover) cover.append(coverImage(entry.cover));
+    const details = document.createElement("div");
+    details.className = "manager-track";
+    details.dir = "auto";
+    const title = document.createElement("strong");
+    title.textContent = entry.title;
+    const artist = document.createElement("span");
+    artist.textContent = entry.artist;
+    details.append(title, artist);
+    const song = document.createElement("div");
+    song.className = "manager-song";
+    song.append(cover, details);
+    track.append(song);
+    const date = row.insertCell();
+    if (entry.addedAt === undefined) {
+      date.textContent = "Unknown";
+    } else {
+      const time = document.createElement("time");
+      time.dateTime = new Date(entry.addedAt).toISOString();
+      time.textContent = addedDate.format(entry.addedAt);
+      date.append(time);
+    }
+    return row;
+  }));
+  byId("manager-table").hidden = !songs.length;
+  byId("manager-empty").hidden = Boolean(songs.length);
+  updateManagerSelection();
+}
+
+function exportSelectedSongs() {
+  const songs = savedSongs.filter(({ id }) => selectedSongs.has(id));
+  if (!songs.length) return;
+  const suggestedName = `molo-typer-${songs.length}-${songs.length === 1 ? "song" : "songs"}.molobundle`;
+  return runSetup("Choose where to save the bundle…", async () => {
+    let destination;
+    try {
+      destination = await window.showSaveFilePicker({
+        suggestedName,
+        types: [{ description: "Molo Typer song bundle", accept: { "application/x-molo-typer-bundle": [".molobundle"] } }],
+        excludeAcceptAllOption: true
+      });
+    } catch (error) {
+      if (error.name !== "AbortError") throw error;
+      managerStatus("Export canceled.");
+      return;
+    }
+
+    const bundle = makeSongBundle(songs);
+    managerStatus("Saving bundle…");
+    try {
+      await bundle.stream().pipeTo(await destination.createWritable());
+    } catch {
+      throw new Error("The bundle couldn’t be saved. Choose a writable folder and try again.");
+    }
+    managerStatus(`Saved “${destination.name}”.`);
+  }, managerStatus);
+}
+
+function importSelectedBundles() {
+  const files = [...importBundles.files];
+  if (!files.length) return;
+  importBundles.value = "";
+  return runSetup("Reading bundles…", async () => {
+    const songs = [];
+    for (const file of files) {
+      for (const entry of await readSongBundle(file)) {
+        try {
+          await prepareTrack(entry.audio, entry.lyrics);
+        } catch (error) {
+          throw new Error(`“${entry.title}” in “${file.name}” couldn’t be imported. ${error.message}`);
+        }
+        songs.push(entry);
+      }
+    }
+    try {
+      await libraryRequest("readwrite", (store) => {
+        for (const entry of songs) store.add(entry);
+      });
+    } catch {
+      throw new Error("The bundles couldn’t be saved. Check your available disk space and try again.");
+    }
+    selectedSongs.clear();
+    const refreshed = await refreshLibrary();
+    const imported = `Imported ${number.format(songs.length)} ${songs.length === 1 ? "song" : "songs"}.`;
+    managerStatus(refreshed ? imported : `${imported} Reopen the app to refresh the library.`, !refreshed);
+  }, managerStatus);
+}
+
+function deleteSelectedSongs() {
+  const ids = new Set(selectedSongs);
+  if (!ids.size) return;
+  return runSetup("Deleting songs…", async () => {
+    await libraryRequest("readwrite", (store) => {
+      for (const id of ids) store.delete(id);
+    });
+    savedSongs = savedSongs.filter(({ id }) => !ids.has(id));
+    for (const id of ids) {
+      selectedSongs.delete(id);
+      leaderboardRecords.delete(id);
+    }
+    renderLibrary();
+    renderLibraryManager();
+
+    const message = `Deleted ${number.format(ids.size)} ${ids.size === 1 ? "song" : "songs"}.`;
+    try {
+      await libraryRequest("readwrite", (store) => {
+        for (const id of ids) store.delete(id);
+      }, "scores");
+    } catch {
+      managerStatus(`${message} Score cleanup couldn’t be completed.`, true);
+      return;
+    }
+    managerStatus(message);
+  }, managerStatus);
+}
+
 function listenStatus(message, error = false) {
   const element = byId("listen-status");
   element.textContent = message;
@@ -629,14 +820,10 @@ function renderListenPlayer() {
   const duration = listenAudio.duration;
   const seekable = Boolean(listening && Number.isFinite(duration) && duration > 0 && !listenAudio.error);
   const position = seekable ? listenAudio.currentTime : 0;
-  const elapsedTime = clock(position);
-  const remainingTime = seekable ? clock(Math.max(0, Math.floor(duration) - Math.floor(position))) : "—";
   listenSeek.disabled = listenRewind.disabled = listenForward.disabled = !seekable;
   listenSeek.max = listenProgress.max = seekable ? duration : 1;
   listenSeek.value = listenProgress.value = position;
-  listenSeek.setAttribute("aria-valuetext", seekable ? `${elapsedTime} elapsed, ${remainingTime} remaining of ${clock(duration)}` : "Unavailable");
-  byId("listen-elapsed").textContent = elapsedTime;
-  byId("listen-remaining").textContent = remainingTime;
+  listenSeek.setAttribute("aria-valuetext", renderSongTime("listen", position, seekable ? duration : undefined));
   const playing = Boolean(listening && !listenAudio.paused && !listenAudio.ended);
   listenToggle.disabled = !listening || Boolean(listenAudio.error);
   listenToggle.classList.toggle("playing", playing);
@@ -741,9 +928,16 @@ async function libraryRequest(mode, action, storeName = "songs") {
   const database = await openLibrary(storeName);
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(storeName, mode);
-    const request = action(transaction.objectStore(storeName));
-    transaction.oncomplete = () => resolve(request.result);
-    transaction.onabort = () => reject(transaction.error ?? request.error);
+    let request;
+    try {
+      request = action(transaction.objectStore(storeName));
+    } catch (error) {
+      transaction.abort();
+      reject(error);
+      return;
+    }
+    transaction.oncomplete = () => resolve(request?.result);
+    transaction.onabort = () => reject(transaction.error ?? request?.error ?? new Error("The library change couldn’t be saved."));
   });
 }
 
@@ -775,8 +969,8 @@ function renderLibrary() {
     info.append(title, artist, best);
     button.type = "button";
     button.className = "primary";
-    button.textContent = "Practice";
-    button.setAttribute("aria-label", `Practice ${entry.title} by ${entry.artist}`);
+    button.textContent = "Play";
+    button.setAttribute("aria-label", `Play ${entry.title} by ${entry.artist}`);
     button.addEventListener("click", async () => {
       await openTrack(entry, libraryStatus);
       if (session) libraryStatus("");
@@ -869,8 +1063,11 @@ async function refreshLibrary() {
       libraryStatus("Saved songs are available, but their best scores couldn’t be loaded.", true);
     }
     renderLibrary();
+    if (!byId("library-manager").hidden) renderLibraryManager();
+    return true;
   } catch {
     libraryStatus("Saved songs couldn’t be loaded.", true);
+    return false;
   }
 }
 
@@ -924,7 +1121,7 @@ function saveSong() {
   if (save.disabled) return;
   return runSetup("Saving song…", async () => {
     const { files, buffer } = await prepareTrack(audioFile, lrcFile, true);
-    const entry = { ...files, cover: coverFile, title: songName.value.trim(), artist: artistName.value.trim(), bpm: await analyzeTempo(buffer) };
+    const entry = { ...files, cover: coverFile, title: songName.value.trim(), artist: artistName.value.trim(), bpm: await analyzeTempo(buffer), addedAt: Date.now() };
     let id;
     try {
       id = await libraryRequest("readwrite", (store) => store.add(entry));
@@ -1017,6 +1214,7 @@ function restartClip() {
   stop();
   heard = false;
   offset = 0;
+  playerState();
   typing.focus({ preventScroll: true });
   start();
 }
@@ -1046,7 +1244,7 @@ byId("try-again").addEventListener("click", () => {
   resetRun();
 });
 byId("listen-back").addEventListener("click", () => showPage("song-library"));
-byId("listen-practice").addEventListener("click", () => {
+byId("listen-play-track").addEventListener("click", () => {
   listenAudio.pause();
   openTrack(listening, listenStatus);
 });
@@ -1078,8 +1276,36 @@ listenAudio.addEventListener("play", () => {
   listenStatus("");
 });
 byId("open-library").addEventListener("click", () => showPage("song-library"));
+byId("menu-manager").addEventListener("click", () => openManager("menu"));
 byId("open-setup").addEventListener("click", () => showPage("setup"));
 byId("library-add").addEventListener("click", () => showPage("setup"));
+byId("open-manager").addEventListener("click", () => openManager("song-library"));
+managerBack.addEventListener("click", () => showPage(managerBack.dataset.page));
+selectAllSongs.addEventListener("change", () => {
+  selectedSongs.clear();
+  if (selectAllSongs.checked) for (const { id } of savedSongs) selectedSongs.add(id);
+  updateManagerSelection();
+});
+managerSongs.addEventListener("change", (event) => {
+  const checkbox = event.target;
+  if (checkbox.checked) selectedSongs.add(Number(checkbox.value));
+  else selectedSongs.delete(Number(checkbox.value));
+  updateManagerSelection();
+});
+importBundles.addEventListener("change", importSelectedBundles);
+exportBundle.addEventListener("click", exportSelectedSongs);
+deleteSongs.addEventListener("click", () => {
+  const songs = savedSongs.filter(({ id }) => selectedSongs.has(id));
+  if (!songs.length) return;
+  byId("delete-title").textContent = songs.length === 1 ?
+    `Delete “${songs[0].title}”?` : `Delete ${number.format(songs.length)} songs?`;
+  byId("accept-delete").textContent = songs.length === 1 ? "Delete song" : "Delete songs";
+  confirmDelete.returnValue = "";
+  confirmDelete.showModal();
+});
+confirmDelete.addEventListener("close", () => {
+  if (confirmDelete.returnValue === "delete") deleteSelectedSongs();
+});
 song.addEventListener("change", () => choose(song, ".mp3", "audio-name", "MP3 file"));
 lrc.addEventListener("change", () => choose(lrc, ".lrc", "lrc-name", "LRC lyrics"));
 cover.addEventListener("change", () => {

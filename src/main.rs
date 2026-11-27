@@ -15,6 +15,12 @@ use tao::{
 use unicode_normalization::UnicodeNormalization;
 use wry::{WebContext, WebViewBuilder, http::Response};
 
+#[cfg(target_os = "windows")]
+use tao::{
+    platform::windows::{IconExtWindows, WindowBuilderExtWindows},
+    window::Icon,
+};
+
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 enum Action {
@@ -63,6 +69,10 @@ fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
             include_bytes!("../ui/app.js"),
             "text/javascript; charset=utf-8",
         ),
+        "/bundles.js" => (
+            include_bytes!("../ui/bundles.js"),
+            "text/javascript; charset=utf-8",
+        ),
         "/jsmediatags.min.js" => (
             include_bytes!("../ui/jsmediatags.min.js"),
             "text/javascript; charset=utf-8",
@@ -93,11 +103,18 @@ fn run() -> Result<(), Box<dyn Error>> {
     let rules = RefCell::new(rules()?);
     let event_loop = EventLoopBuilder::<Value>::with_user_event().build();
     let proxy = event_loop.create_proxy();
-    let window = WindowBuilder::new()
+    let window_builder = WindowBuilder::new()
         .with_title("Molo Typer")
         .with_inner_size(LogicalSize::new(1160, 820))
-        .with_min_inner_size(LogicalSize::new(380, 560))
-        .build(&event_loop)?;
+        .with_min_inner_size(LogicalSize::new(380, 560));
+    #[cfg(target_os = "windows")]
+    let window_builder = {
+        let icon = Icon::from_resource(1, None)?;
+        window_builder
+            .with_window_icon(Some(icon.clone()))
+            .with_taskbar_icon(Some(icon))
+    };
+    let window = window_builder.build(&event_loop)?;
 
     let profile = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
