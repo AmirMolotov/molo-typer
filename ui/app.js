@@ -1,0 +1,1155 @@
+"use strict";
+
+const byId = (id) => document.getElementById(id);
+const typing = byId("typing");
+const lyric = byId("lyric");
+const transcript = byId("transcript");
+const play = byId("play");
+const replay = byId("replay");
+const wave = byId("wave");
+const save = byId("save");
+const song = byId("song");
+const lrc = byId("lrc");
+const cover = byId("cover");
+const removeCover = byId("remove-cover");
+const songName = byId("song-name");
+const artistName = byId("artist-name");
+const library = byId("saved-songs");
+const difficultyField = byId("difficulty");
+const reward = byId("reward");
+const cue = byId("cue");
+const results = byId("results");
+const listenAudio = byId("listen-audio");
+const listenLyrics = byId("listen-lyrics");
+const listenToggle = byId("listen-toggle");
+const listenSeek = byId("listen-seek");
+const listenProgress = byId("listen-progress");
+const listenRewind = byId("listen-rewind");
+const listenForward = byId("listen-forward");
+const listenVolume = byId("listen-volume");
+const context = new AudioContext();
+const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const characters = (value) => Array.from(segmenter.segment(value.normalize("NFC")), ({ segment }) => segment);
+const difficulties = {
+  normal: { label: "Normal", key: "normal-v4", detail: "Type in lowercase. Skip words in parentheses." },
+  hard: { label: "Hard", key: "hard-v3", detail: "Match the lyric’s original capitalization." }
+};
+const number = new Intl.NumberFormat();
+const percentage = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
+const finishDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+let nextRequest = 0;
+const requests = new Map();
+window.receive = ({ id, result, error }) => {
+  const request = requests.get(id);
+  if (!request) return;
+  requests.delete(id);
+  clearTimeout(request.timeout);
+  if (error) request.reject(new Error(error));
+  else request.resolve(result);
+};
+
+function host(action, fields) {
+  return new Promise((resolve, reject) => {
+    const id = ++nextRequest;
+    const timeout = setTimeout(() => {
+      requests.delete(id);
+      reject(new Error("The practice engine took too long to respond."));
+    }, 8000);
+    requests.set(id, { resolve, reject, timeout });
+    window.ipc.postMessage(JSON.stringify({ id, action, ...fields }));
+  });
+}
+
+let session;
+let index = 0;
+let source;
+let offset = 0;
+let startedAt = 0;
+let heard = false;
+let complete = false;
+let frame = 0;
+let revision = 0;
+let expected = [];
+let waveform = [];
+let audioFile;
+let lrcFile;
+let coverFile;
+let busy = false;
+const libraryConnections = new Map();
+let transcriptMatchEnd = 0;
+let savedSongs = [];
+let leaderboardRecords = new Map();
+let runStats;
+let clipStats;
+let listening;
+let listenUrl;
+let listenCues = [];
+let listenIndex = -1;
+
+const selectedDifficulty = () => difficultyField.querySelector(":checked").value;
+const chunk = () => session?.chunks[index];
+const clipLength = () => chunk() ? chunk().end - chunk().start : 0;
+const elapsed = () => source ? Math.min(clipLength(), offset + context.currentTime - startedAt) : offset;
+const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+const finishTime = (milliseconds) => `${clock(milliseconds / 1000)}.${String(Math.floor(milliseconds / 10) % 100).padStart(2, "0")}`;
+const bpmLabel = (bpm) => bpm === undefined ? "Finding BPM…" : bpm === null ? "BPM unavailable" : `≈${bpm} BPM`;
+const upcoming = byId("up-next");
+
+function showPage(page) {
+  if (page !== "listen") stopListening();
+  for (const id of ["menu", "song-library", "setup", "listen", "session"]) byId(id).hidden = id !== page;
+  byId("topbar").hidden = page === "menu";
+  window.scrollTo(0, 0);
+  if (page !== "session") byId(page).querySelector("h1").focus();
+}
+
+function normalLyric(lyric) {
+  const openings = [];
+  let result = "";
+  for (const character of lyric) {
+    if (character === "(") openings.push(result.length);
+    if (character === ")" && openings.length) result = result.slice(0, openings.pop());
+    else result += character;
+  }
+  return result.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function coverImage(file) {
+  const image = document.createElement("img");
+  const url = URL.createObjectURL(file);
+  image.alt = "";
+  const release = () => URL.revokeObjectURL(url);
+  image.onload = image.onerror = release;
+  image.src = url;
+  return image;
+}
+
+function setCover(file) {
+  coverFile = file;
+  const preview = byId("cover-preview");
+  preview.replaceChildren(...(file ? [coverImage(file)] : []));
+  const name = byId("cover-name");
+  name.textContent = file?.name ?? "PNG, JPEG, WebP or GIF";
+  name.title = file?.name ?? "";
+  removeCover.hidden = !file;
+}
+
+function status(message, error = false) {
+  const element = byId("status");
+  if (element.textContent !== message) element.textContent = message;
+  element.classList.toggle("error", error);
+}
+
+function sourceStatus(message, error = false) {
+  const element = byId("source-status");
+  element.textContent = message;
+  element.classList.toggle("error", error);
+}
+
+function animateFeedback(element, keyframes, duration) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  for (const animation of element.getAnimations()) animation.cancel();
+  element.animate(keyframes, { duration, easing: "cubic-bezier(.16, 1, .3, 1)" });
+}
+
+function renderStats(current = false) {
+  const best = leaderboardRecords.get(session.id)?.best?.[difficulties[session.difficulty].key];
+  byId("score").textContent = number.format(runStats.score);
+  byId("streak").textContent = number.format(runStats.streak);
+  byId("best-label").textContent = `Best · ${difficulties[session.difficulty].label}`;
+  byId("best").textContent = best === undefined ? "—" : number.format(best);
+  const correct = runStats.characters + (current ? clipStats.prefix : 0);
+  const milliseconds = runStats.milliseconds + (current && clipStats.started !== undefined ? performance.now() - clipStats.started : 0);
+  byId("wpm-value").textContent = milliseconds ? number.format(Math.round(correct * 12000 / Math.max(milliseconds, 1000))) : "—";
+}
+
+function resetRun() {
+  index = 0;
+  complete = false;
+  runStats = { score: 0, streak: 0, characters: 0, milliseconds: 0, misses: 0, inputs: 0, clean: 0, started: performance.now() };
+  reward.textContent = "";
+  resetReplay();
+  showChunk();
+}
+
+function draw() {
+  cancelAnimationFrame(frame);
+  const { width, height } = wave.getBoundingClientRect();
+  if (width === 0 || height === 0) return;
+  const scale = devicePixelRatio;
+  const pixelsWide = Math.round(width * scale);
+  const pixelsHigh = Math.round(height * scale);
+  if (wave.width !== pixelsWide || wave.height !== pixelsHigh) {
+    wave.width = pixelsWide;
+    wave.height = pixelsHigh;
+  }
+  const ctx = wave.getContext("2d");
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  const length = clipLength();
+  const played = elapsed();
+  const count = Math.max(1, Math.floor(width / 6));
+  for (let bar = 0; bar < count; bar++) {
+    const fraction = (bar + 0.5) / count;
+    const strength = waveform[Math.floor(fraction * waveform.length)] ?? 0;
+    const size = 2 + strength * (height - 4);
+    const position = (bar * width) / count;
+    ctx.fillStyle = length && fraction <= played / length ? "#d1b2ff" : "#625671";
+    ctx.beginPath();
+    ctx.roundRect(position, (height - size) / 2, Math.min(3, width / count), size, 1.5);
+    ctx.fill();
+  }
+  const label = `${clock(played)} / ${clock(length)}`;
+  if (byId("time").textContent !== label) byId("time").textContent = label;
+  if (source) frame = requestAnimationFrame(draw);
+}
+
+function measureWave() {
+  if (!chunk()) return [];
+  const { start, end } = chunk();
+  const { sampleRate, length } = session.buffer;
+  const data = Array.from({ length: session.buffer.numberOfChannels }, (_, channel) => session.buffer.getChannelData(channel));
+  const begin = Math.floor(start * sampleRate);
+  const last = Math.min(length, Math.ceil(end * sampleRate));
+  const count = 192;
+  const bars = Array.from({ length: count }, (_, index) => {
+    const from = begin + Math.floor((last - begin) * index / count);
+    const to = begin + Math.ceil((last - begin) * (index + 1) / count);
+    const stride = Math.max(1, Math.floor((to - from) / 200));
+    let peak = 0;
+    for (const channel of data) {
+      for (let sample = from; sample < to; sample += stride) peak = Math.max(peak, Math.abs(channel[sample]));
+    }
+    return peak;
+  });
+  const max = Math.max(0.04, ...bars);
+  return bars.map((peak) => Math.sqrt(peak / max));
+}
+
+function playerState() {
+  play.classList.toggle("playing", Boolean(source));
+  play.setAttribute("aria-label", source ? "Pause clip" : heard ? "Play clip again" : "Play clip");
+  draw();
+}
+
+function stop() {
+  if (!source) return;
+  offset = elapsed();
+  source.onended = null;
+  source.stop();
+  source.disconnect();
+  source = undefined;
+  playerState();
+}
+
+async function start() {
+  const target = chunk();
+  if (!target || complete || source) return;
+  try {
+    await context.resume();
+    if (target !== chunk() || complete || source) return;
+    if (offset >= clipLength()) {
+      offset = 0;
+      heard = false;
+    }
+    const node = context.createBufferSource();
+    node.buffer = session.buffer;
+    node.connect(context.destination);
+    node.onended = () => {
+      if (source !== node) return;
+      node.disconnect();
+      source = undefined;
+      offset = clipLength();
+      heard = true;
+      playerState();
+      if (typing.getAttribute("aria-invalid") !== "true") status("Clip paused. Finish the lyric to continue.");
+    };
+    startedAt = context.currentTime;
+    node.start(startedAt, target.start + offset, clipLength() - offset);
+    source = node;
+    playerState();
+    if (typing.getAttribute("aria-invalid") !== "true") {
+      status("Listening… you can type while the clip plays.");
+    }
+  } catch {
+    status("Playback couldn’t start. Press Play to try again.", true);
+  }
+}
+
+function renderProgress() {
+  const total = session.chunks.length;
+  byId("counter").textContent = complete ? `${total} of ${total} clips complete` : `Clip ${index + 1} of ${total}`;
+  const steps = byId("steps");
+  if (total <= 24) {
+    steps.replaceChildren(...session.chunks.map((_, step) => {
+      const bar = document.createElement("span");
+      bar.className = complete || step < index ? "done" : step === index ? "current" : "";
+      return bar;
+    }));
+  } else {
+    const bar = document.createElement("progress");
+    bar.max = total;
+    bar.value = complete ? total : index + 1;
+    steps.replaceChildren(bar);
+  }
+}
+
+function paintLyric(prefix = 0, mistake = false) {
+  const copy = document.createElement("span");
+  copy.className = "lyric-copy";
+  const matched = document.createElement("span");
+  matched.className = "typed";
+  matched.textContent = expected.slice(0, prefix).join("");
+  const next = document.createElement("span");
+  if (prefix < expected.length) {
+    next.className = mistake ? "next mistake" : "next";
+    next.textContent = expected[prefix];
+  } else if (mistake) {
+    next.className = "extra";
+    next.setAttribute("aria-hidden", "true");
+    next.textContent = "\u200b";
+  }
+  copy.append(matched, next, expected.slice(prefix + 1).join(""));
+  lyric.replaceChildren(copy);
+}
+
+function showTranscript(matchEnd = transcriptMatchEnd) {
+  if (typing.disabled) return;
+  transcriptMatchEnd = matchEnd;
+  const value = typing.value;
+  const caretIndex = typing.selectionDirection === "backward" ? typing.selectionStart : typing.selectionEnd;
+  const caret = document.createElement("span");
+  caret.className = "transcript-caret";
+  const pieces = document.createDocumentFragment();
+  function appendText(start, end) {
+    pieces.append(value.slice(start, Math.max(start, Math.min(end, matchEnd))));
+    const mismatchStart = Math.max(start, matchEnd);
+    if (end > mismatchStart) {
+      const mismatch = document.createElement("span");
+      mismatch.className = "mismatch";
+      mismatch.textContent = value.slice(mismatchStart, end);
+      pieces.append(mismatch);
+    }
+  }
+  appendText(0, caretIndex);
+  pieces.append(caret);
+  appendText(caretIndex, value.length);
+  transcript.replaceChildren(pieces);
+}
+
+function showChunk() {
+  stop();
+  revision++;
+  offset = 0;
+  heard = false;
+  const target = chunk().lyric;
+  expected = characters(target);
+  upcoming.replaceChildren(...session.chunks.slice(index + 1, index + 3).map(({ lyric }) => {
+    const line = document.createElement("p");
+    line.dir = "auto";
+    line.textContent = lyric;
+    return line;
+  }));
+  upcoming.hidden = !upcoming.childElementCount;
+  clipStats = { prefix: 0, mistake: false, timingOpen: true, input: [] };
+  waveform = measureWave();
+  lyric.classList.remove("complete");
+  lyric.setAttribute("aria-label", target);
+  typing.value = "";
+  typing.disabled = false;
+  showTranscript(0);
+  typing.removeAttribute("aria-invalid");
+  play.disabled = false;
+  replay.disabled = false;
+  paintLyric();
+  animateFeedback(cue, [{ transform: "translateY(10px)", opacity: .55 }, { transform: "translateY(0)", opacity: 1 }], 380);
+  renderStats();
+  renderProgress();
+  playerState();
+  status("Press Play, then type the lyric.");
+  typing.focus({ preventScroll: true });
+  start();
+}
+
+function advance() {
+  stop();
+  for (const animation of lyric.getAnimations()) animation.cancel();
+  if (!clipStats.mistake) {
+    runStats.clean++;
+    runStats.streak++;
+  }
+  const cleanBonus = 15 * Math.min(runStats.streak, 5);
+  const tempoBonus = clipStats.timingOpen && clipStats.early ? 25 : 0;
+  const points = 100 + cleanBonus + tempoBonus;
+  runStats.score += points;
+  runStats.characters += expected.length;
+  runStats.milliseconds += Math.max(1, clipStats.matchedAt - clipStats.started);
+  const bonuses = [];
+  if (cleanBonus) bonuses.push(`+${cleanBonus} clean streak`);
+  if (tempoBonus) bonuses.push(`+${tempoBonus} before the pause`);
+  const earned = document.createElement("strong");
+  earned.textContent = `+${points} points`;
+  reward.replaceChildren(earned, bonuses.length ? ` · ${bonuses.join(" · ")}` : "");
+  animateFeedback(reward, [
+    { transform: "translateY(16px)", opacity: .35 },
+    { transform: "translateY(-4px)", opacity: 1, offset: .45 },
+    { transform: "translateY(0)", opacity: 1 }
+  ], 680);
+  animateFeedback(byId("score"), [
+    { transform: "scale(1.52)", color: "var(--success)" },
+    { transform: "scale(1)", color: "var(--accent)" }
+  ], 680);
+  renderStats();
+  if (index + 1 < session.chunks.length) {
+    index++;
+    showChunk();
+    return;
+  }
+  complete = true;
+  lyric.classList.add("complete");
+  lyric.removeAttribute("aria-label");
+  lyric.textContent = "Track complete";
+  upcoming.hidden = true;
+  typing.value = "";
+  transcript.textContent = "";
+  typing.disabled = true;
+  play.disabled = true;
+  replay.querySelector(".replay-label").textContent = "View results";
+  replay.querySelector("kbd").hidden = true;
+  replay.focus();
+  const finish = { score: runStats.score, time: Math.round(performance.now() - runStats.started), date: Date.now() };
+  const result = `Finished in ${finishTime(finish.time)} with ${number.format(finish.score)} points.`;
+  status(result);
+  renderProgress();
+  byId("results-track").textContent = `${session.title} · ${difficulties[session.difficulty].label}`;
+  byId("results-score").textContent = number.format(finish.score);
+  byId("results-misses").textContent = number.format(runStats.misses);
+  byId("results-accuracy").textContent = percentage.format(1 - runStats.misses / runStats.inputs);
+  byId("results-wpm").textContent = `${byId("wpm-value").textContent} WPM`;
+  byId("results-time").textContent = finishTime(finish.time);
+  byId("results-clean").textContent = `${runStats.clean} / ${session.chunks.length}`;
+  byId("results-status").textContent = "";
+  byId("results-status").classList.remove("error");
+  showResults();
+  recordFinish(session, runStats, finish, result);
+}
+
+function showResults() {
+  results.showModal();
+  byId("results-title").focus();
+}
+
+function countInput(input) {
+  const previous = clipStats.input;
+  let start = 0;
+  while (start < previous.length && start < input.length && previous[start] === input[start]) start++;
+  let before = previous.length;
+  let end = input.length;
+  // Ignore unchanged text on either side of an edit, including text shifted by Backspace.
+  while (before > start && end > start && previous[before - 1] === input[end - 1]) {
+    before--;
+    end--;
+  }
+  for (let position = start; position < end; position++) {
+    runStats.inputs++;
+    if (input[position] !== expected[position]) runStats.misses++;
+  }
+  clipStats.input = input;
+}
+
+async function typed() {
+  if (!session || complete) return;
+  const change = ++revision;
+  const now = performance.now();
+  clipStats.started ??= now;
+  const segments = Array.from(segmenter.segment(typing.value));
+  const input = segments.map(({ segment }) => segment.normalize("NFC"));
+  countInput(input);
+  let prefix = 0;
+  while (prefix < input.length && prefix < expected.length && input[prefix] === expected[prefix]) prefix++;
+  const mistake = prefix < input.length;
+  clipStats.prefix = prefix;
+  showTranscript(segments[prefix]?.index ?? typing.value.length);
+  paintLyric(prefix, mistake);
+  if (mistake) {
+    clipStats.mistake = true;
+    runStats.streak = 0;
+    if (typing.getAttribute("aria-invalid") !== "true") {
+      animateFeedback(lyric, [
+        { transform: "translateX(0)" },
+        { transform: "translateX(-11px)", offset: .16 },
+        { transform: "translateX(8px)", offset: .34 },
+        { transform: "translateX(-4px)", offset: .55 },
+        { transform: "translateX(0)" }
+      ], 430);
+    }
+  }
+  typing.setAttribute("aria-invalid", String(mistake));
+  renderStats(true);
+  if (mistake) {
+    status(prefix === expected.length ? "Remove the extra characters to continue." : "Press Backspace to fix the first mismatch.", true);
+    return;
+  }
+  if (prefix !== expected.length) {
+    status(heard ? "Clip paused. Finish the lyric to continue." : source ? "Listening… you can type while the clip plays." : "Play the clip to hear the current lyric.");
+    return;
+  }
+  try {
+    const early = clipStats.timingOpen && Boolean(source) && elapsed() < clipLength();
+    const matches = await host("check", { expected: expected.join(""), typed: typing.value });
+    if (change !== revision || !matches) return;
+    clipStats.early = early;
+    clipStats.matchedAt = now;
+    advance();
+  } catch (error) {
+    if (change === revision) status(error.message, true);
+  }
+}
+
+function updateSetup() {
+  save.disabled = busy || !audioFile || !lrcFile || !songName.value.trim() || !artistName.value.trim();
+  difficultyField.disabled = busy;
+  song.disabled = lrc.disabled = cover.disabled = removeCover.disabled = songName.disabled = artistName.disabled = busy;
+  byId("change").disabled = byId("library-add").disabled = busy;
+  byId("listen-practice").disabled = byId("listen-back").disabled = busy;
+  for (const button of library.querySelectorAll("button")) button.disabled = busy;
+}
+
+async function prepareTrack(audio, lyrics, copyFiles = false) {
+  const [audioBytes, lyricBytes] = await Promise.all([audio.arrayBuffer(), lyrics.arrayBuffer()]);
+  // Decoding transfers the audio buffer, so take the library copy before handing it to Web Audio.
+  const files = copyFiles ? {
+    audio: new Blob([audioBytes], { type: "audio/mpeg" }),
+    lyrics: new Blob([lyricBytes], { type: "text/plain" })
+  } : undefined;
+  const [buffer, cues] = await Promise.all([
+    context.decodeAudioData(audioBytes)
+      .catch(() => { throw new Error("This MP3 couldn’t be opened. Choose another MP3 file."); }),
+    host("parse", { text: new TextDecoder().decode(lyricBytes) })
+  ]);
+  if (!cues.length) throw new Error("No timed lyrics found. Use lines like [00:12.50]Your lyric.");
+  if (cues.some(({ start }) => start >= buffer.duration)) {
+    throw new Error("A lyric timestamp is after the audio ends. Check that the files match.");
+  }
+  const chunks = cues.map((cue) => ({ ...cue, end: Math.min(cue.end ?? buffer.duration, buffer.duration) }));
+  return { buffer, chunks, files };
+}
+
+function analyzeTempo(buffer) {
+  return new Promise((resolve) => {
+    let worker;
+    try {
+      worker = new Worker("/tempo.js");
+    } catch {
+      resolve(null);
+      return;
+    }
+    const timeout = setTimeout(() => finish(null), 5000);
+    function finish(bpm) {
+      clearTimeout(timeout);
+      worker.terminate();
+      resolve(bpm);
+    }
+    worker.onmessage = ({ data }) => finish(data);
+    worker.onerror = (event) => {
+      event.preventDefault();
+      finish(null);
+    };
+    const start = buffer.duration > 70 ? 10 * buffer.sampleRate : 0;
+    const samples = buffer.getChannelData(0).slice(start, start + 60 * buffer.sampleRate);
+    worker.postMessage({ samples, sampleRate: buffer.sampleRate }, [samples.buffer]);
+  });
+}
+
+async function updateTrackTempo(track, buffer) {
+  const bpm = await analyzeTempo(buffer);
+  if (session === track) byId("track-bpm").textContent = bpmLabel(bpm);
+  const entry = savedSongs.find((song) => song.id === track.id);
+  if (!entry) return;
+  try {
+    await libraryRequest("readwrite", (store) => store.put({ ...entry, bpm }));
+    entry.bpm = bpm;
+    renderLibrary();
+  } catch {
+    // Playback and the on-screen estimate remain usable if local storage is unavailable.
+  }
+}
+
+async function runSetup(message, task, report = sourceStatus) {
+  if (busy) return;
+  busy = true;
+  updateSetup();
+  report(message);
+  try {
+    await task();
+  } catch (error) {
+    report(error.message, true);
+  } finally {
+    busy = false;
+    updateSetup();
+  }
+}
+
+function openTrack({ id, audio, lyrics, title, artist, bpm, cover: artwork }, report = sourceStatus) {
+  const difficulty = selectedDifficulty();
+  context.resume().catch(() => {});
+  return runSetup("Opening track…", async () => {
+    const { buffer, chunks: original } = await prepareTrack(audio, lyrics);
+    const chunks = difficulty === "normal" ?
+      original.map((cue) => ({ ...cue, lyric: normalLyric(cue.lyric) })).filter((cue) => cue.lyric) : original;
+    if (!chunks.length) throw new Error("This track has only parenthetical lyrics. Choose Hard to play it.");
+    session = { id, title, buffer, chunks, difficulty };
+    byId("track-title").textContent = title;
+    byId("track-title").title = title;
+    byId("track-artist").textContent = artist || "Local audio";
+    byId("track-bpm").textContent = bpmLabel(bpm);
+    const artworkSlot = byId("track-cover");
+    artworkSlot.replaceChildren(...(artwork ? [coverImage(artwork)] : []));
+    artworkSlot.hidden = !artwork;
+    showPage("session");
+    resetRun();
+    if (bpm === undefined) updateTrackTempo(session, buffer);
+  }, report);
+}
+
+function libraryStatus(message, error = false) {
+  const element = byId("library-status");
+  element.textContent = message;
+  element.classList.toggle("error", error);
+}
+
+function listenStatus(message, error = false) {
+  const element = byId("listen-status");
+  element.textContent = message;
+  element.classList.toggle("error", error);
+}
+
+function renderListenPlayer() {
+  const duration = listenAudio.duration;
+  const seekable = Boolean(listening && Number.isFinite(duration) && duration > 0 && !listenAudio.error);
+  const position = seekable ? listenAudio.currentTime : 0;
+  listenSeek.disabled = listenRewind.disabled = listenForward.disabled = !seekable;
+  listenSeek.max = listenProgress.max = seekable ? duration : 1;
+  listenSeek.value = listenProgress.value = position;
+  listenSeek.setAttribute("aria-valuetext", seekable ? `${clock(position)} of ${clock(duration)}` : "Unavailable");
+  byId("listen-elapsed").textContent = clock(position);
+  byId("listen-duration").textContent = seekable ? clock(duration) : "—";
+  const playing = Boolean(listening && !listenAudio.paused && !listenAudio.ended);
+  listenToggle.disabled = !listening || Boolean(listenAudio.error);
+  listenToggle.classList.toggle("playing", playing);
+  listenToggle.setAttribute("aria-label", playing ? "Pause song" : listenAudio.ended ? "Replay song" : "Play song");
+}
+
+function seekListen(position) {
+  if (listenSeek.disabled) return;
+  listenAudio.currentTime = Math.max(0, Math.min(position, listenAudio.duration));
+  renderListenPlayer();
+  updateListenCue();
+}
+
+async function playListening() {
+  const entry = listening;
+  try {
+    await listenAudio.play();
+  } catch {
+    if (listening === entry && !listenAudio.error) listenStatus("Press Play to listen.");
+  }
+}
+
+function stopListening() {
+  if (!listenUrl) return;
+  listenAudio.pause();
+  listenAudio.removeAttribute("src");
+  listenAudio.load();
+  URL.revokeObjectURL(listenUrl);
+  listenUrl = listening = undefined;
+  listenCues = [];
+  listenIndex = -1;
+  listenLyrics.replaceChildren();
+  byId("listen-cover").replaceChildren();
+  renderListenPlayer();
+}
+
+function updateListenCue() {
+  const time = listenAudio.currentTime;
+  const next = listenCues.findLastIndex(({ start }) => start <= time);
+  const active = next !== -1 && (listenCues[next].end === null || time < listenCues[next].end) ? next : -1;
+  if (active === listenIndex) return;
+  listenLyrics.children[listenIndex]?.firstElementChild.removeAttribute("aria-current");
+  listenIndex = active;
+  const row = listenLyrics.children[active];
+  if (!row) return;
+  row.firstElementChild.setAttribute("aria-current", "true");
+  if (row.offsetTop < listenLyrics.scrollTop || row.offsetTop + row.offsetHeight > listenLyrics.scrollTop + listenLyrics.clientHeight) {
+    listenLyrics.scrollTop = row.offsetTop - listenLyrics.clientHeight / 3;
+  }
+}
+
+function openListen(entry) {
+  return runSetup("Loading lyrics…", async () => {
+    listenCues = await host("parse", { text: await entry.lyrics.text() });
+    listening = entry;
+    listenUrl = URL.createObjectURL(entry.audio);
+    listenLyrics.replaceChildren(...listenCues.map(({ start, lyric }) => {
+      const row = document.createElement("li");
+      const jump = document.createElement("button");
+      const time = document.createElement("span");
+      const line = document.createElement("span");
+      jump.type = "button";
+      time.textContent = clock(start);
+      line.textContent = lyric;
+      line.dir = "auto";
+      jump.append(time, line);
+      jump.addEventListener("click", () => seekListen(start));
+      row.append(jump);
+      return row;
+    }));
+    byId("listen-title").textContent = entry.title;
+    byId("listen-artist").textContent = entry.artist;
+    if (entry.cover) byId("listen-cover").append(coverImage(entry.cover));
+    listenStatus("");
+    listenAudio.src = listenUrl;
+    libraryStatus("");
+    showPage("listen");
+    renderListenPlayer();
+    updateListenCue();
+    playListening();
+  }, libraryStatus);
+}
+
+function openLibrary(storeName) {
+  if (!libraryConnections.has(storeName)) {
+    const songs = storeName === "songs";
+    libraryConnections.set(storeName, new Promise((resolve, reject) => {
+      const request = indexedDB.open(songs ? "molo-typer-library" : "molo-typer-scores", 1);
+      request.onupgradeneeded = () => request.result.createObjectStore(storeName, songs ?
+        { keyPath: "id", autoIncrement: true } : { keyPath: "songId" });
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => {
+        libraryConnections.delete(storeName);
+        reject(request.error);
+      };
+    }));
+  }
+  return libraryConnections.get(storeName);
+}
+
+async function libraryRequest(mode, action, storeName = "songs") {
+  const database = await openLibrary(storeName);
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(storeName, mode);
+    const request = action(transaction.objectStore(storeName));
+    transaction.oncomplete = () => resolve(request.result);
+    transaction.onabort = () => reject(transaction.error ?? request.error);
+  });
+}
+
+function renderLibrary() {
+  const expanded = new Set(Array.from(library.querySelectorAll("details[open]"), (details) => details.dataset.song));
+  library.replaceChildren();
+  const difficulty = selectedDifficulty();
+  for (const entry of savedSongs) {
+    const row = document.createElement("li");
+    const trackRow = document.createElement("div");
+    const info = document.createElement("div");
+    const artwork = document.createElement("div");
+    artwork.className = "cover-slot";
+    if (entry.cover) artwork.append(coverImage(entry.cover));
+    const title = document.createElement("strong");
+    const artist = document.createElement("span");
+    const best = document.createElement("span");
+    const button = document.createElement("button");
+    const listen = document.createElement("button");
+    const actions = document.createElement("div");
+    title.textContent = entry.title;
+    artist.textContent = entry.bpm === undefined ? entry.artist : `${entry.artist} · ${bpmLabel(entry.bpm)}`;
+    const record = leaderboardRecords.get(entry.id);
+    const score = record?.best?.[difficulties[difficulty].key];
+    best.className = "library-best";
+    best.textContent = `Best · ${difficulties[difficulty].label} · ${score === undefined ? "—" : `${number.format(score)} pts`}`;
+    info.className = "library-info";
+    info.dir = "auto";
+    info.append(title, artist, best);
+    button.type = "button";
+    button.className = "primary";
+    button.textContent = "Practice";
+    button.setAttribute("aria-label", `Practice ${entry.title} by ${entry.artist}`);
+    button.addEventListener("click", async () => {
+      await openTrack(entry, libraryStatus);
+      if (session) libraryStatus("");
+    });
+    listen.type = "button";
+    listen.className = "secondary";
+    listen.textContent = "Listen";
+    listen.setAttribute("aria-label", `Listen to ${entry.title} by ${entry.artist}`);
+    listen.addEventListener("click", () => openListen(entry));
+    actions.className = "library-actions";
+    actions.append(listen, button);
+    trackRow.className = "library-row";
+    trackRow.append(artwork, info, actions);
+    row.append(trackRow, renderLeaderboards(entry.id, record, difficulty, expanded.has(String(entry.id))));
+    library.append(row);
+  }
+  updateSetup();
+}
+
+function rankRuns(runs, byTime) {
+  return [...runs].sort((a, b) => (byTime ? a.time - b.time || b.score - a.score :
+    b.score - a.score || a.time - b.time) || a.date - b.date).slice(0, 5);
+}
+
+function renderLeaderboards(id, record, difficulty, expanded) {
+  const details = document.createElement("details");
+  details.className = "leaderboards";
+  details.dataset.song = id;
+  details.open = expanded;
+  const summary = document.createElement("summary");
+  summary.textContent = "Leaderboards";
+  details.append(summary);
+  const runs = record?.runs?.[difficulties[difficulty].key] ?? [];
+  if (runs.length) details.append(leaderboardGrid(runs));
+  else {
+    const empty = document.createElement("p");
+    empty.textContent = "Finish a run on this difficulty to rank here.";
+    details.append(empty);
+  }
+  const previousModes = difficulty === "normal" ?
+    [["normal-v3", "Normal · included parentheses"], ["normal-v2", "Normal · wait for clip end"], ["normal", "Normal · original"], ["easy", "Easy"]] :
+    [["hard-v2", "Hard · wait for clip end"], ["hard", "Hard · original"]];
+  for (const [key, name] of previousModes) {
+    const previousRuns = record?.runs?.[key] ?? [];
+    const best = record?.best?.[key];
+    if (!previousRuns.length && best === undefined) continue;
+    const label = document.createElement("p");
+    label.textContent = `Previous rules · ${name}${best === undefined ? "" : ` · Best ${number.format(best)} pts`}`;
+    details.append(label);
+    if (previousRuns.length) details.append(leaderboardGrid(previousRuns));
+  }
+  return details;
+}
+
+function leaderboardGrid(runs) {
+  const boards = document.createElement("div");
+  boards.className = "leaderboard-grid";
+  for (const byTime of [false, true]) {
+    const section = document.createElement("section");
+    const heading = document.createElement("h3");
+    const list = document.createElement("ol");
+    heading.textContent = byTime ? "Fastest finish" : "Highest score";
+    for (const run of rankRuns(runs, byTime)) {
+      const item = document.createElement("li");
+      const points = `${number.format(run.score)} pts`;
+      const time = finishTime(run.time);
+      const primary = document.createElement("strong");
+      const secondary = document.createElement("span");
+      primary.textContent = byTime ? time : points;
+      secondary.textContent = byTime ? points : time;
+      item.title = finishDate.format(run.date);
+      item.append(primary, secondary);
+      list.append(item);
+    }
+    section.append(heading, list);
+    boards.append(section);
+  }
+  return boards;
+}
+
+async function refreshLibrary() {
+  try {
+    savedSongs = await libraryRequest("readonly", (store) => store.getAll());
+    savedSongs.sort((first, second) => first.title.localeCompare(second.title) || first.artist.localeCompare(second.artist));
+    libraryStatus(savedSongs.length ? "" : "Save an MP3 and LRC together to play them again here.");
+    try {
+      const records = await libraryRequest("readonly", (store) => store.getAll(), "scores");
+      leaderboardRecords = new Map(records.map((record) => [record.songId, record]));
+    } catch {
+      libraryStatus("Saved songs are available, but their best scores couldn’t be loaded.", true);
+    }
+    renderLibrary();
+  } catch {
+    libraryStatus("Saved songs couldn’t be loaded.", true);
+  }
+}
+
+async function recordFinish(track, stats, finish, result) {
+  try {
+    const key = difficulties[track.difficulty].key;
+    let previous;
+    let updated;
+    await libraryRequest("readwrite", (store) => {
+      const request = store.get(track.id);
+      request.onsuccess = () => {
+        previous = request.result;
+        const best = previous?.best ?? {};
+        const runs = previous?.runs ?? {};
+        const candidates = [...(runs[key] ?? []), finish];
+        const ranked = [...new Set([...rankRuns(candidates, false), ...rankRuns(candidates, true)])];
+        updated = {
+          songId: track.id,
+          best: { ...best, [key]: Math.max(finish.score, best[key] ?? 0) },
+          runs: { ...runs, [key]: ranked }
+        };
+        store.put(updated);
+      };
+      return request;
+    }, "scores");
+    const personalBest = finish.score > (previous?.best?.[key] ?? 0);
+    const fastest = rankRuns(previous?.runs?.[key] ?? [], true)[0];
+    const personalFastest = !fastest || finish.time < fastest.time;
+    leaderboardRecords.set(track.id, updated);
+    renderLibrary();
+    if (session === track) {
+      renderStats(!complete);
+      if (complete && runStats === stats && (personalBest || personalFastest)) {
+        const summary = personalBest && personalFastest ? "best score and fastest finish" : personalBest ? "best score" : "fastest finish";
+        const record = `New ${difficulties[track.difficulty].label} ${summary}!`;
+        status(`${result} ${record}`);
+        byId("results-status").textContent = record;
+      }
+    }
+  } catch {
+    if (session === track && complete && runStats === stats) {
+      const message = "This run couldn’t be saved.";
+      status(`${result} ${message}`, true);
+      byId("results-status").textContent = message;
+      byId("results-status").classList.add("error");
+    }
+  }
+}
+
+function saveSong() {
+  if (save.disabled) return;
+  return runSetup("Saving song…", async () => {
+    const { files, buffer } = await prepareTrack(audioFile, lrcFile, true);
+    const entry = { ...files, cover: coverFile, title: songName.value.trim(), artist: artistName.value.trim(), bpm: await analyzeTempo(buffer) };
+    let id;
+    try {
+      id = await libraryRequest("readwrite", (store) => store.add(entry));
+    } catch {
+      throw new Error("The song couldn’t be saved to your library. Check your available disk space and try again.");
+    }
+    byId("files").reset();
+    audioFile = lrcFile = undefined;
+    setCover(undefined);
+    delete songName.dataset.autofill;
+    delete artistName.dataset.autofill;
+    updateFileLabel("audio-name", "MP3 file");
+    updateFileLabel("lrc-name", "LRC lyrics");
+    sourceStatus("Both files are required.");
+    await refreshLibrary();
+    if (savedSongs.some((song) => song.id === id)) {
+      libraryStatus(`Saved “${entry.title}”.`);
+    }
+    showPage("song-library");
+  });
+}
+
+function leavePractice(page) {
+  stop();
+  session = undefined;
+  revision++;
+  typing.disabled = true;
+  typing.value = "";
+  transcript.textContent = "";
+  byId("track-cover").replaceChildren();
+  showPage(page);
+}
+
+function updateFileLabel(id, fallback, file) {
+  const label = byId(id);
+  label.textContent = file?.name ?? fallback;
+  label.title = file?.name ?? "";
+}
+
+function fillTrackNames(file) {
+  for (const [field, value] of [[songName, file?.name.replace(/\.mp3$/i, "") ?? ""], [artistName, ""]]) {
+    if (field.value.trim() && !("autofill" in field.dataset)) continue;
+    field.value = value.slice(0, field.maxLength);
+    field.dataset.autofill = "";
+  }
+  if (!file || !window.jsmediatags) return;
+  new window.jsmediatags.Reader(file).setTagsToRead(["title", "artist"]).read({
+    onSuccess: ({ tags }) => {
+      if (audioFile !== file) return;
+      for (const [field, value] of [[songName, tags.title], [artistName, tags.artist]]) {
+        if (typeof value === "string" && value.trim() && "autofill" in field.dataset) {
+          field.value = value.trim().slice(0, field.maxLength);
+        }
+      }
+      updateSetup();
+    },
+    onError: () => {}
+  });
+}
+
+function choose(input, extension, nameId, defaultName) {
+  const file = input.files[0];
+  if (!file) return;
+  input.value = "";
+  const valid = file.name.toLowerCase().endsWith(extension);
+  const chosen = valid ? file : undefined;
+  if (input === song) {
+    audioFile = chosen;
+    fillTrackNames(chosen);
+  } else lrcFile = chosen;
+  updateFileLabel(nameId, defaultName, chosen);
+  updateSetup();
+  if (!valid) sourceStatus(`Choose a file ending in ${extension}.`, true);
+  else if (!audioFile || !lrcFile) sourceStatus(audioFile ? "Choose the matching LRC file." : "Choose the matching MP3 file.");
+  else sourceStatus("Review the song and artist names before saving.");
+}
+
+function resetReplay() {
+  replay.querySelector(".replay-label").textContent = "Replay";
+  replay.querySelector("kbd").hidden = false;
+}
+
+function restartClip() {
+  if (!session) return;
+  if (complete) {
+    showResults();
+    return;
+  }
+  clipStats.timingOpen = false;
+  stop();
+  heard = false;
+  offset = 0;
+  typing.focus({ preventScroll: true });
+  start();
+}
+
+play.addEventListener("click", () => {
+  if (source) {
+    clipStats.timingOpen = false;
+    stop();
+    status("Clip paused. Press Play to resume.");
+  } else {
+    typing.focus({ preventScroll: true });
+    start();
+  }
+});
+replay.addEventListener("click", restartClip);
+byId("files").addEventListener("submit", (event) => {
+  event.preventDefault();
+  saveSong();
+});
+byId("change").addEventListener("click", () => leavePractice("menu"));
+byId("pick-song").addEventListener("click", () => {
+  results.close();
+  leavePractice("song-library");
+});
+byId("try-again").addEventListener("click", () => {
+  results.close();
+  resetRun();
+});
+byId("listen-back").addEventListener("click", () => showPage("song-library"));
+byId("listen-practice").addEventListener("click", () => {
+  listenAudio.pause();
+  openTrack(listening, listenStatus);
+});
+listenToggle.addEventListener("click", () => {
+  if (listenAudio.paused || listenAudio.ended) playListening();
+  else listenAudio.pause();
+});
+listenRewind.addEventListener("click", () => seekListen(listenAudio.currentTime - 10));
+listenForward.addEventListener("click", () => seekListen(listenAudio.currentTime + 10));
+listenSeek.addEventListener("input", () => seekListen(listenSeek.valueAsNumber));
+listenSeek.addEventListener("keydown", (event) => {
+  if (!["ArrowLeft", "ArrowDown", "ArrowRight", "ArrowUp"].includes(event.key)) return;
+  event.preventDefault();
+  seekListen(listenAudio.currentTime + (event.key === "ArrowLeft" || event.key === "ArrowDown" ? -5 : 5));
+});
+listenVolume.addEventListener("input", () => { listenAudio.volume = listenVolume.valueAsNumber / 100; });
+for (const event of ["durationchange", "timeupdate", "seeked", "pause", "ended"]) {
+  listenAudio.addEventListener(event, () => {
+    renderListenPlayer();
+    updateListenCue();
+  });
+}
+listenAudio.addEventListener("error", () => {
+  renderListenPlayer();
+  if (listening) listenStatus("This audio file couldn’t be played.", true);
+});
+listenAudio.addEventListener("play", () => {
+  renderListenPlayer();
+  listenStatus("");
+});
+byId("open-library").addEventListener("click", () => showPage("song-library"));
+byId("open-setup").addEventListener("click", () => showPage("setup"));
+byId("library-add").addEventListener("click", () => showPage("setup"));
+song.addEventListener("change", () => choose(song, ".mp3", "audio-name", "MP3 file"));
+lrc.addEventListener("change", () => choose(lrc, ".lrc", "lrc-name", "LRC lyrics"));
+cover.addEventListener("change", () => {
+  const file = cover.files[0];
+  if (!file) return;
+  cover.value = "";
+  runSetup("Opening cover image…", async () => {
+    try {
+      const image = await createImageBitmap(file);
+      image.close();
+    } catch {
+      throw new Error("This image couldn’t be opened. Choose a PNG, JPEG, WebP or GIF.");
+    }
+    setCover(file);
+    sourceStatus("Cover image added.");
+  });
+});
+removeCover.addEventListener("click", () => {
+  setCover(undefined);
+  sourceStatus("Cover image removed.");
+  updateSetup();
+  cover.focus();
+});
+for (const field of [songName, artistName]) {
+  field.addEventListener("input", () => {
+    delete field.dataset.autofill;
+    updateSetup();
+  });
+}
+typing.addEventListener("input", (event) => {
+  if (!event.isComposing) typed();
+  else {
+    revision++;
+    showTranscript(typing.value.length);
+  }
+});
+function selectDifficulty() {
+  byId("difficulty-detail").textContent = difficulties[selectedDifficulty()].detail;
+  renderLibrary();
+}
+difficultyField.addEventListener("change", selectDifficulty);
+typing.addEventListener("selectionchange", () => showTranscript());
+typing.addEventListener("compositionend", typed);
+typing.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.isComposing) event.preventDefault();
+});
+document.addEventListener("click", (event) => {
+  if (!session || complete || event.target.closest("button, input, label")) return;
+  if (getSelection()?.isCollapsed) typing.focus({ preventScroll: true });
+});
+document.addEventListener("keydown", (event) => {
+  if (!session || complete || event.isComposing || event.defaultPrevented) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    restartClip();
+    return;
+  }
+  if (event.target === typing || event.metaKey || (event.ctrlKey || event.altKey) && !event.getModifierState("AltGraph")) return;
+  if (event.key === " " && event.target.closest?.("button, input, .file-control")) return;
+  const backspace = event.key === "Backspace";
+  if (!backspace && (event.key.length > 16 || characters(event.key).length !== 1)) return;
+
+  event.preventDefault();
+  typing.focus({ preventScroll: true });
+  if (backspace) {
+    const graphemes = Array.from(segmenter.segment(typing.value));
+    if (graphemes.length) typing.value = typing.value.slice(0, graphemes.at(-1).index);
+  } else {
+    typing.value += event.key;
+  }
+  typing.setSelectionRange(typing.value.length, typing.value.length);
+  typed();
+});
+new ResizeObserver(draw).observe(wave);
+refreshLibrary();

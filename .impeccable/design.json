@@ -1,0 +1,481 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-26T22:03:24.706Z",
+  "title": "Design System: Molo Typer",
+  "extensions": {
+    "colorMeta": {
+      "accent": {
+        "role": "primary",
+        "displayName": "Lilac",
+        "canonical": "#d1b2ff",
+        "tonalRamp": [
+          "oklch(15.0% 0.111 302.5)",
+          "oklch(26.4% 0.111 302.5)",
+          "oklch(37.9% 0.111 302.5)",
+          "oklch(49.3% 0.111 302.5)",
+          "oklch(60.7% 0.111 302.5)",
+          "oklch(72.1% 0.111 302.5)",
+          "oklch(83.6% 0.111 302.5)",
+          "oklch(95.0% 0.111 302.5)"
+        ]
+      },
+      "accent-hover": {
+        "role": "primary",
+        "displayName": "Pale Lilac",
+        "canonical": "#e5d3ff",
+        "tonalRamp": [
+          "oklch(15.0% 0.062 303.7)",
+          "oklch(26.4% 0.062 303.7)",
+          "oklch(37.9% 0.062 303.7)",
+          "oklch(49.3% 0.062 303.7)",
+          "oklch(60.7% 0.062 303.7)",
+          "oklch(72.1% 0.062 303.7)",
+          "oklch(83.6% 0.062 303.7)",
+          "oklch(95.0% 0.062 303.7)"
+        ]
+      },
+      "accent-ink": {
+        "role": "primary",
+        "displayName": "Deep Violet Ink",
+        "canonical": "#251634",
+        "tonalRamp": [
+          "oklch(15.0% 0.058 305.5)",
+          "oklch(26.4% 0.058 305.5)",
+          "oklch(37.9% 0.058 305.5)",
+          "oklch(49.3% 0.058 305.5)",
+          "oklch(60.7% 0.058 305.5)",
+          "oklch(72.1% 0.058 305.5)",
+          "oklch(83.6% 0.058 305.5)",
+          "oklch(95.0% 0.058 305.5)"
+        ]
+      },
+      "background": {
+        "role": "neutral",
+        "displayName": "Graphite",
+        "canonical": "#15141a",
+        "tonalRamp": [
+          "oklch(15.0% 0.012 292.9)",
+          "oklch(26.4% 0.012 292.9)",
+          "oklch(37.9% 0.012 292.9)",
+          "oklch(49.3% 0.012 292.9)",
+          "oklch(60.7% 0.012 292.9)",
+          "oklch(72.1% 0.012 292.9)",
+          "oklch(83.6% 0.012 292.9)",
+          "oklch(95.0% 0.012 292.9)"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Violet Practice Surface",
+        "canonical": "#1d1b24",
+        "tonalRamp": [
+          "oklch(15.0% 0.017 295.2)",
+          "oklch(26.4% 0.017 295.2)",
+          "oklch(37.9% 0.017 295.2)",
+          "oklch(49.3% 0.017 295.2)",
+          "oklch(60.7% 0.017 295.2)",
+          "oklch(72.1% 0.017 295.2)",
+          "oklch(83.6% 0.017 295.2)",
+          "oklch(95.0% 0.017 295.2)"
+        ]
+      },
+      "player-background": {
+        "role": "neutral",
+        "displayName": "Dark Player Strip",
+        "canonical": "#17151e",
+        "tonalRamp": [
+          "oklch(15.0% 0.018 294.9)",
+          "oklch(26.4% 0.018 294.9)",
+          "oklch(37.9% 0.018 294.9)",
+          "oklch(49.3% 0.018 294.9)",
+          "oklch(60.7% 0.018 294.9)",
+          "oklch(72.1% 0.018 294.9)",
+          "oklch(83.6% 0.018 294.9)",
+          "oklch(95.0% 0.018 294.9)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Pale Ink",
+        "canonical": "#f3eefb",
+        "tonalRamp": [
+          "oklch(15.0% 0.018 303.4)",
+          "oklch(26.4% 0.018 303.4)",
+          "oklch(37.9% 0.018 303.4)",
+          "oklch(49.3% 0.018 303.4)",
+          "oklch(60.7% 0.018 303.4)",
+          "oklch(72.1% 0.018 303.4)",
+          "oklch(83.6% 0.018 303.4)",
+          "oklch(95.0% 0.018 303.4)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Soft Gray-Violet",
+        "canonical": "#a8a0b4",
+        "tonalRamp": [
+          "oklch(15.0% 0.030 303.7)",
+          "oklch(26.4% 0.030 303.7)",
+          "oklch(37.9% 0.030 303.7)",
+          "oklch(49.3% 0.030 303.7)",
+          "oklch(60.7% 0.030 303.7)",
+          "oklch(72.1% 0.030 303.7)",
+          "oklch(83.6% 0.030 303.7)",
+          "oklch(95.0% 0.030 303.7)"
+        ]
+      },
+      "lyric-muted": {
+        "role": "neutral",
+        "displayName": "Dim Lyric Violet",
+        "canonical": "#796e8a",
+        "tonalRamp": [
+          "oklch(15.0% 0.045 302.9)",
+          "oklch(26.4% 0.045 302.9)",
+          "oklch(37.9% 0.045 302.9)",
+          "oklch(49.3% 0.045 302.9)",
+          "oklch(60.7% 0.045 302.9)",
+          "oklch(72.1% 0.045 302.9)",
+          "oklch(83.6% 0.045 302.9)",
+          "oklch(95.0% 0.045 302.9)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Violet Rule",
+        "canonical": "#36313e",
+        "tonalRamp": [
+          "oklch(15.0% 0.024 302.6)",
+          "oklch(26.4% 0.024 302.6)",
+          "oklch(37.9% 0.024 302.6)",
+          "oklch(49.3% 0.024 302.6)",
+          "oklch(60.7% 0.024 302.6)",
+          "oklch(72.1% 0.024 302.6)",
+          "oklch(83.6% 0.024 302.6)",
+          "oklch(95.0% 0.024 302.6)"
+        ]
+      },
+      "progress-past": {
+        "role": "neutral",
+        "displayName": "Past Step Violet",
+        "canonical": "#9e7acb",
+        "tonalRamp": [
+          "oklch(15.0% 0.123 303.6)",
+          "oklch(26.4% 0.123 303.6)",
+          "oklch(37.9% 0.123 303.6)",
+          "oklch(49.3% 0.123 303.6)",
+          "oklch(60.7% 0.123 303.6)",
+          "oklch(72.1% 0.123 303.6)",
+          "oklch(83.6% 0.123 303.6)",
+          "oklch(95.0% 0.123 303.6)"
+        ]
+      },
+      "waveform-unplayed": {
+        "role": "neutral",
+        "displayName": "Waveform Violet",
+        "canonical": "#625671",
+        "tonalRamp": [
+          "oklch(15.0% 0.045 305.0)",
+          "oklch(26.4% 0.045 305.0)",
+          "oklch(37.9% 0.045 305.0)",
+          "oklch(49.3% 0.045 305.0)",
+          "oklch(60.7% 0.045 305.0)",
+          "oklch(72.1% 0.045 305.0)",
+          "oklch(83.6% 0.045 305.0)",
+          "oklch(95.0% 0.045 305.0)"
+        ]
+      },
+      "subtle-hover": {
+        "role": "neutral",
+        "displayName": "Violet Hover",
+        "canonical": "#322a3d",
+        "tonalRamp": [
+          "oklch(15.0% 0.035 303.6)",
+          "oklch(26.4% 0.035 303.6)",
+          "oklch(37.9% 0.035 303.6)",
+          "oklch(49.3% 0.035 303.6)",
+          "oklch(60.7% 0.035 303.6)",
+          "oklch(72.1% 0.035 303.6)",
+          "oklch(83.6% 0.035 303.6)",
+          "oklch(95.0% 0.035 303.6)"
+        ]
+      },
+      "primary-disabled": {
+        "role": "neutral",
+        "displayName": "Disabled Violet",
+        "canonical": "#322b3d",
+        "tonalRamp": [
+          "oklch(15.0% 0.033 302.3)",
+          "oklch(26.4% 0.033 302.3)",
+          "oklch(37.9% 0.033 302.3)",
+          "oklch(49.3% 0.033 302.3)",
+          "oklch(60.7% 0.033 302.3)",
+          "oklch(72.1% 0.033 302.3)",
+          "oklch(83.6% 0.033 302.3)",
+          "oklch(95.0% 0.033 302.3)"
+        ]
+      },
+      "file-border": {
+        "role": "neutral",
+        "displayName": "File Outline",
+        "canonical": "#51465e",
+        "tonalRamp": [
+          "oklch(15.0% 0.042 305.5)",
+          "oklch(26.4% 0.042 305.5)",
+          "oklch(37.9% 0.042 305.5)",
+          "oklch(49.3% 0.042 305.5)",
+          "oklch(60.7% 0.042 305.5)",
+          "oklch(72.1% 0.042 305.5)",
+          "oklch(83.6% 0.042 305.5)",
+          "oklch(95.0% 0.042 305.5)"
+        ]
+      },
+      "file-hover": {
+        "role": "neutral",
+        "displayName": "File Hover",
+        "canonical": "#262031",
+        "tonalRamp": [
+          "oklch(15.0% 0.032 300.3)",
+          "oklch(26.4% 0.032 300.3)",
+          "oklch(37.9% 0.032 300.3)",
+          "oklch(49.3% 0.032 300.3)",
+          "oklch(60.7% 0.032 300.3)",
+          "oklch(72.1% 0.032 300.3)",
+          "oklch(83.6% 0.032 300.3)",
+          "oklch(95.0% 0.032 300.3)"
+        ]
+      },
+      "key-border": {
+        "role": "neutral",
+        "displayName": "Shortcut Outline",
+        "canonical": "#554961",
+        "tonalRamp": [
+          "oklch(15.0% 0.042 307.4)",
+          "oklch(26.4% 0.042 307.4)",
+          "oklch(37.9% 0.042 307.4)",
+          "oklch(49.3% 0.042 307.4)",
+          "oklch(60.7% 0.042 307.4)",
+          "oklch(72.1% 0.042 307.4)",
+          "oklch(83.6% 0.042 307.4)",
+          "oklch(95.0% 0.042 307.4)"
+        ]
+      },
+      "error": {
+        "role": "neutral",
+        "displayName": "Warm Pink",
+        "canonical": "#ffadb0",
+        "tonalRamp": [
+          "oklch(15.0% 0.097 17.0)",
+          "oklch(26.4% 0.097 17.0)",
+          "oklch(37.9% 0.097 17.0)",
+          "oklch(49.3% 0.097 17.0)",
+          "oklch(60.7% 0.097 17.0)",
+          "oklch(72.1% 0.097 17.0)",
+          "oklch(83.6% 0.097 17.0)",
+          "oklch(95.0% 0.097 17.0)"
+        ]
+      },
+      "success": {
+        "role": "semantic",
+        "displayName": "Earned Points",
+        "canonical": "#b9efc6"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Practice Lyric",
+        "purpose": "Large typing cue in the practice studio."
+      },
+      "display-narrow": {
+        "displayName": "Narrow Practice Lyric",
+        "purpose": "Practice cue at window widths of 700px or less."
+      },
+      "track-title": {
+        "displayName": "Track Title",
+        "purpose": "Song name or filename in the audio player."
+      },
+      "page-title": {
+        "displayName": "View Title",
+        "purpose": "Main heading for file setup and practice."
+      },
+      "page-title-narrow": {
+        "displayName": "Narrow View Title",
+        "purpose": "Main heading at window widths of 700px or less."
+      },
+      "body": {
+        "displayName": "Supporting Copy",
+        "purpose": "Practice instructions beneath the view title."
+      },
+      "transcript": {
+        "displayName": "Typed Transcript",
+        "purpose": "Read-only view of the current typed text."
+      },
+      "setup-body": {
+        "displayName": "Setup Instructions",
+        "purpose": "Explains the required MP3 and LRC pair."
+      },
+      "primary-action": {
+        "displayName": "Start Practice",
+        "purpose": "Primary file setup button."
+      },
+      "status": {
+        "displayName": "Status",
+        "purpose": "Current guidance and corrective messages."
+      },
+      "label": {
+        "displayName": "Compact Action",
+        "purpose": "Secondary actions and clip count."
+      },
+      "file-action": {
+        "displayName": "File Action",
+        "purpose": "Native chooser action label."
+      },
+      "library-title": {
+        "displayName": "Library Heading",
+        "purpose": "Introduces songs saved to the local library."
+      },
+      "song-name": {
+        "displayName": "Song Metadata",
+        "purpose": "The song and artist inputs and library row title."
+      },
+      "setup-field-label": {
+        "displayName": "Setup Label",
+        "purpose": "Metadata labels and secondary setup actions."
+      },
+      "shortcut": {
+        "displayName": "Keyboard Shortcut",
+        "purpose": "The Esc shortcut beside Replay."
+      },
+      "score": {
+        "displayName": "Score Readout",
+        "purpose": "Tabular score, streak, WPM, and best values."
+      },
+      "score-narrow-label": {
+        "displayName": "Narrow Score Label",
+        "purpose": "Compact labels in the narrow score strip."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "caret-blink",
+        "value": "1s step-end",
+        "purpose": "Flashes the transcript caret once per second. Reduced motion keeps it visible."
+      },
+      {
+        "name": "reward-and-mismatch",
+        "value": "680ms reward, 430ms shake, 380ms cue",
+        "purpose": "Earned points rise, the score scales up, a first mismatch shakes the lyric, and the next cue settles into place. Reduced motion preserves the static feedback."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "narrow",
+        "value": "700px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "MP3 source",
+      "kind": "card",
+      "refersTo": "source",
+      "description": "The MP3 selection card uses a native file chooser.",
+      "html": "<div class=\"ds-source\"><span class=\"ds-audio-icon\" aria-hidden=\"true\"></span><div class=\"ds-source-info\"><label for=\"ds-audio-file\">Song</label><span>MP3 audio</span></div><label class=\"ds-file-control\"><input id=\"ds-audio-file\" type=\"file\" accept=\".mp3,audio/mpeg\" aria-label=\"Choose MP3 file\"><span>Choose MP3</span></label></div>",
+      "css": ".ds-source { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 69px; box-sizing: border-box; color: var(--ink, #f3eefb); padding: 12px 14px; border: 1px solid var(--line, #36313e); border-radius: 12px; font-family: \"Segoe UI\", system-ui, sans-serif; } .ds-source-info { min-width: 0; } .ds-source-info label { display: block; margin-bottom: 3px; font-size: .85rem; font-weight: 600; } .ds-source-info span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .75rem; color: var(--muted, #a8a0b4); } .ds-audio-icon { position: relative; width: 18px; height: 18px; margin-inline: auto; box-sizing: border-box; color: var(--accent, #d1b2ff); border: 1.5px solid currentColor; border-radius: 50%; } .ds-audio-icon::after { content: \"\"; position: absolute; inset: 5px; border: 1.5px solid currentColor; border-radius: inherit; } .ds-file-control { display: inline-grid; position: relative; place-items: center; min-height: 34px; box-sizing: border-box; padding-inline: 10px; border: 1px solid #51465e; border-radius: 6px; color: var(--ink, #f3eefb); font: 600 .78rem \"Segoe UI\", system-ui, sans-serif; white-space: nowrap; } .ds-file-control:hover { border-color: var(--accent, #d1b2ff); background: #262031; } .ds-file-control:focus-within { outline: 2px solid var(--accent, #d1b2ff); outline-offset: 4px; } .ds-file-control input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; } .ds-file-control:has(input:disabled) { opacity: .55; } .ds-file-control input:disabled { cursor: default; }"
+    },
+    {
+      "name": "Start practice",
+      "kind": "button",
+      "refersTo": "start-practice",
+      "description": "The primary setup button becomes available when both selections are present.",
+      "html": "<div class=\"ds-start-samples\"><button class=\"ds-start\" type=\"button\">Start practice</button><button class=\"ds-start\" type=\"button\" disabled>Start practice</button></div>",
+      "css": ".ds-start-samples { display: flex; gap: 12px; flex-wrap: wrap; } .ds-start { min-height: 42px; padding: 0 16px; border: 0; border-radius: 8px; color: var(--accent-ink, #251634); background: var(--accent, #d1b2ff); font: 700 .86rem \"Segoe UI\", system-ui, sans-serif; white-space: nowrap; cursor: pointer; } .ds-start:hover:not(:disabled) { background: #e5d3ff; } .ds-start:focus-visible { outline: 2px solid var(--accent, #d1b2ff); outline-offset: 4px; } .ds-start:disabled { color: var(--muted, #a8a0b4); background: #322b3d; cursor: default; }"
+    },
+    {
+      "name": "Play clip",
+      "kind": "button",
+      "refersTo": "play",
+      "description": "Primary playback action with a lilac circular target.",
+      "html": "<button class=\"ds-play\" type=\"button\" aria-label=\"Play clip\"><span class=\"ds-play-icon\" aria-hidden=\"true\"></span></button>",
+      "css": ".ds-play { display: grid; place-items: center; width: 43px; height: 43px; padding: 0; border: 0; border-radius: 50%; background: var(--accent, #d1b2ff); color: var(--accent-ink, #251634); cursor: pointer; } .ds-play:hover:not(:disabled) { background: #e5d3ff; } .ds-play:focus-visible { outline: 2px solid var(--accent, #d1b2ff); outline-offset: 4px; } .ds-play:disabled { opacity: .55; cursor: default; } .ds-play-icon { width: 12px; height: 14px; margin-inline-start: 2px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); } @media (forced-colors: active) { .ds-play-icon { background: ButtonText; forced-color-adjust: none; } }"
+    },
+    {
+      "name": "Lyric and transcript",
+      "kind": "custom",
+      "refersTo": "lyric",
+      "description": "The large lyric marks the mismatch and the smaller transcript shows the typed text and its caret.",
+      "html": "<div class=\"ds-cue\"><div class=\"ds-lyric\" dir=\"auto\"><span class=\"ds-typed\">Lea</span><span class=\"ds-next ds-mistake\">v</span>e a little room for the echo</div><div class=\"ds-transcript\" dir=\"auto\" aria-hidden=\"true\">Lea<span class=\"ds-transcript-mismatch\">x</span><span class=\"ds-transcript-caret\"></span></div></div>",
+      "css": ".ds-cue { box-sizing: border-box; display: grid; align-content: center; gap: 16px; min-height: 270px; padding: 34px 32px; background: var(--panel, #1d1b24); } .ds-lyric { color: var(--lyric-muted, #796e8a); font: 700 3.9rem/1.12 Barlow, \"Segoe UI\", sans-serif; letter-spacing: -.028em; white-space: break-spaces; overflow-wrap: anywhere; } .ds-typed { color: var(--ink, #f3eefb); } .ds-next { text-decoration: underline; text-decoration-color: var(--accent, #d1b2ff); text-decoration-thickness: 2px; text-underline-offset: .17em; } .ds-mistake { color: var(--error, #ffadb0); text-decoration-color: var(--error, #ffadb0); } .ds-transcript { min-height: 1.5em; color: var(--muted, #a8a0b4); font: 1.12rem/1.5 \"Segoe UI\", system-ui, sans-serif; white-space: break-spaces; overflow-wrap: anywhere; } .ds-transcript-mismatch { color: var(--error, #ffadb0); } @media (max-width: 700px) { .ds-cue { min-height: 185px; padding: 26px 19px; } .ds-lyric { font-size: 3rem; } } @media (forced-colors: active) { .ds-lyric { color: GrayText; } .ds-typed { color: CanvasText; } .ds-next, .ds-mistake { text-decoration-color: Highlight; } } .ds-transcript-caret { display: inline-block; position: relative; width: 0; } .ds-transcript-caret::after { content: \"\"; position: absolute; inset-block-end: -.12em; inset-inline-start: 1px; width: 2px; height: 1em; background: var(--accent, #d1b2ff); animation: ds-caret 1s step-end infinite; } @keyframes ds-caret { 50% { opacity: 0; } } @media (prefers-reduced-motion: reduce) { .ds-transcript-caret::after { animation: none; } }"
+    },
+    {
+      "name": "Clip progress",
+      "kind": "custom",
+      "refersTo": "progress",
+      "description": "Readable clip count with past, current, and upcoming segments.",
+      "html": "<div class=\"ds-progress\"><p class=\"ds-counter\">Clip 2 of 4</p><div class=\"ds-steps\" aria-hidden=\"true\"><span class=\"ds-done\"></span><span class=\"ds-current\"></span><span></span><span></span></div></div>",
+      "css": ".ds-progress { width: min(100%, 148px); color: var(--ink, #f3eefb); } .ds-counter { margin: 0 0 8px; font: 600 .8rem \"Segoe UI\", system-ui, sans-serif; font-variant-numeric: tabular-nums; } .ds-steps { display: flex; gap: 4px; height: 3px; } .ds-steps span { flex: 1; background: var(--line, #36313e); border-radius: 3px; } .ds-steps .ds-done { background: #9e7acb; } .ds-steps .ds-current { background: var(--accent, #d1b2ff); }"
+    },
+    {
+      "name": "Replay",
+      "kind": "button",
+      "refersTo": "replay",
+      "description": "Restart the current clip using the footer control or Esc.",
+      "html": "<button class=\"ds-replay\" type=\"button\"><span class=\"ds-replay-icon\" aria-hidden=\"true\"></span>Replay <kbd class=\"ds-key\">Esc</kbd></button>",
+      "css": ".ds-replay { display: flex; align-items: center; gap: 8px; white-space: nowrap; color: var(--muted, #a8a0b4); background: transparent; border: 0; border-radius: 6px; padding: 7px 9px; font: 600 .8rem \"Segoe UI\", system-ui, sans-serif; cursor: pointer; } .ds-replay:hover:not(:disabled) { background: #322a3d; color: var(--ink, #f3eefb); } .ds-replay:focus-visible { outline: 2px solid var(--accent, #d1b2ff); outline-offset: 4px; } .ds-replay:disabled { opacity: .55; cursor: default; } .ds-replay-icon { width: 12px; height: 12px; position: relative; border: 1.5px solid currentColor; border-radius: 50%; border-left-color: transparent; box-sizing: border-box; } .ds-replay-icon::after { content: \"\"; position: absolute; top: -3px; left: -2px; width: 5px; height: 5px; border-left: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; box-sizing: border-box; } .ds-key { border: 1px solid #554961; border-radius: 4px; padding: 1px 4px 2px; font: inherit; font-size: .7rem; }"
+    },
+    {
+      "name": "Choose another track",
+      "kind": "button",
+      "refersTo": "change-files",
+      "description": "Lilac text action that returns to file setup and saved songs.",
+      "html": "<button class=\"ds-change-files\" type=\"button\">Choose another track</button>",
+      "css": ".ds-change-files { color: var(--accent, #d1b2ff); background: transparent; border: 0; border-radius: 6px; padding: 7px 9px; font: 600 .8rem \"Segoe UI\", system-ui, sans-serif; cursor: pointer; } .ds-change-files:hover:not(:disabled) { background: #322a3d; color: var(--ink, #f3eefb); } .ds-change-files:focus-visible { outline: 2px solid var(--accent, #d1b2ff); outline-offset: 4px; } .ds-change-files:disabled { opacity: .55; cursor: default; }"
+    },
+    {
+      "name": "Saved song",
+      "kind": "custom",
+      "refersTo": "secondary-action",
+      "description": "A compact library row shows the song, artist, and Practice action.",
+      "html": "<div class=\"ds-song\"><div><strong>After the Echo</strong><span>Molo Test Artist</span></div><button type=\"button\">Practice</button></div>",
+      "css": ".ds-song { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 9px; border-bottom: 1px solid var(--line, #36313e); color: var(--ink, #f3eefb); font-family: \"Segoe UI\", system-ui, sans-serif; } .ds-song div { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; } .ds-song strong { font-size: .9rem; } .ds-song span { color: var(--muted, #a8a0b4); font-size: .8rem; } .ds-song button { min-height: 36px; padding: 0 12px; border: 1px solid #51465e; border-radius: 8px; background: transparent; color: inherit; font: 600 .82rem \"Segoe UI\", system-ui, sans-serif; } .ds-song button:hover { border-color: var(--accent, #d1b2ff); background: #262031; }"
+    },
+    {
+      "name": "Score strip",
+      "kind": "custom",
+      "refersTo": "score",
+      "description": "The strip reads points, clean streak, live WPM, and the saved best in that order.",
+      "html": "<div class=\"ds-scoreboard\"><div><span>Score</span><strong>295</strong></div><div><span>Clean streak</span><strong>2</strong></div><div><span>WPM</span><strong>64</strong></div><div><span>Best · Normal</span><strong>395</strong></div></div>",
+      "css": ".ds-scoreboard { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; padding: 12px 19px; background: var(--panel, #1d1b24); color: var(--ink, #f3eefb); border-bottom: 1px solid var(--line, #36313e); font-family: \"Segoe UI\", system-ui, sans-serif; } .ds-scoreboard div { display: grid; gap: 3px; } .ds-scoreboard span { color: var(--muted, #a8a0b4); font-size: .78rem; font-weight: 600; } .ds-scoreboard strong { font-size: 1.18rem; line-height: 1.08; font-variant-numeric: tabular-nums; } .ds-scoreboard div:first-child strong { color: var(--accent, #d1b2ff); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The lyric lights up",
+    "overview": "The lyric is the largest thing in the Windows practice window. While the user listens and types, each correct character turns bright in place. The pale underline marks the next character. A smaller transcript shows what the user typed and its lilac caret tracks the insertion point.\n\nThe window opens on file setup with the saved song library directly below it. Graphite surfaces and lilac actions carry across both views. Barlow gives the lyric and page title their weight, and Segoe UI carries the transcript and controls.",
+    "keyCharacteristics": [
+      "One large lyric with in-place typing feedback.",
+      "A smaller read-only transcript with a caret directly beneath the lyric.",
+      "Dark graphite and violet surfaces with a lilac playback control.",
+      "Compact, keyboard-accessible controls and native file pickers."
+    ],
+    "rules": [
+      {
+        "name": "The Typing Cue Rule",
+        "body": "Brighten the matched prefix, underline the next character, and keep the rest of the lyric dim.",
+        "section": "colors"
+      },
+      {
+        "name": "The Keyboard Focus Rule",
+        "body": "Keep the 2px lilac outline with a 4px offset for keyboard-focused buttons and file choosers. Preserve Space activation when those controls have focus. In Windows forced colors, use GrayText for the untyped lyric, CanvasText for the matched lyric, Highlight for the underline, and ButtonText for the play and brand glyphs.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "Let the large lyric show progress and the smaller transcript show what the user typed.",
+      "Keep both file selectors on the entry view and start practice only after the MP3 and LRC are ready.",
+      "Pair the mismatch marker with a short instruction that tells the user how to recover.",
+      "Keep time and progress readable as text alongside their graphics.",
+      "Give secondary actions compact outlines or text treatments."
+    ],
+    "donts": []
+  }
+}

@@ -1,0 +1,44 @@
+# Molo Typer
+
+A Windows desktop typing game that follows your song, one LRC timestamp at a time.
+
+## Run the app
+
+Download the Windows ZIP from [Releases](https://github.com/AmirMolotov/molo-typer/releases), extract it, and open `molo-typer.exe`. The app uses the Microsoft Edge WebView2 runtime.
+
+From the project folder, run `cargo run` with Rust 1.88 or newer, the Windows C++ Build Tools, and the Microsoft Edge WebView2 runtime installed. Use `cargo test` to check the LRC parser and the embedded Rune matching rule.
+
+## Play
+
+1. Choose **Add a song** to select an MP3 and its matching UTF-8 `.lrc` file. The app fills in the title and artist from the MP3 tags when available. Review the names, add optional cover art, and select **Save song**.
+2. In **Song select**, choose a difficulty and select **Practice**. Select **Listen** to hear the full song while following the highlighted lyrics. Use the progress bar, the 10-second skip buttons, or a lyric line to seek.
+3. Type the lyric anywhere in the practice window. Correct characters brighten as you type. A blinking cursor marks your position in the smaller line beneath the lyric. The next two lyrics appear in muted text below it.
+4. A correct line starts the next clip immediately. If the audio ends first, the app waits for you to finish typing. Click **Replay** or press **Esc** to hear the current clip again.
+5. At the end, review your score, misses, accuracy, typing speed, time, and clean lines. Choose **Try again** or **Pick another song**.
+
+The library stores your audio, lyrics, and optional cover art in the app’s local WebView2 profile at `%LOCALAPPDATA%\Molo Typer\WebView2`. Cover art can be PNG, JPEG, WebP, or GIF. MP3 tag detection uses [jsmediatags](https://github.com/aadsm/jsmediatags) under the BSD 3-Clause license.
+
+## Difficulty and scoring
+
+| Difficulty | Playback | Typing |
+| --- | --- | --- |
+| Normal | Original speed | Type the lowercase lyric with parenthetical text removed. Lines made entirely of parenthetical text are skipped. |
+| Hard | Original speed | Match the original capitalization. |
+
+The app collapses repeated whitespace in lyrics and uses standard Backspace in both modes. The player shows the estimated BPM when the song has a detectable beat. Saved songs keep the estimate in the library. Older saved songs get an estimate the first time you open them in this version.
+
+Each completed clip earns 100 points. A clean clip earns 15 extra points per consecutive clean clip, up to 75. Matching the lyric before its first uninterrupted playback ends earns another 25 points. WPM updates when you type and uses five correct characters per word.
+
+Misses count newly entered characters that differ from the lyric at that position. Corrections leave earlier misses in the run total. Accuracy is the percentage of newly entered characters that matched.
+
+Open **Leaderboards** under a saved song to see the top five scores and five fastest finishes for the selected difficulty. Finish time runs from the start of the first clip until the last lyric is complete. It includes playback, pauses, replays, and corrections. The leaderboards keep completed runs locally. Runs recorded under the old difficulty rules appear under **Previous rules**.
+
+## LRC format
+
+```text
+[00:03.20]First lyric
+[00:07.50]Second lyric
+[00:11.00]
+```
+
+A timecoded blank line ends the preceding clip. The final lyric plays to the end of the audio when it has no later timestamp. The parser also handles multiple timestamps on one line and a global `[offset:...]` in milliseconds.

@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' blob:; media-src blob:; object-src 'none'; base-uri 'none'">
+  <title>Molo Typer</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/jsmediatags.min.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar" id="topbar" hidden>
+    <div class="topbar-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Molo Typer</div>
+      <button class="subtle change-button" id="change" type="button">Main menu</button>
+    </div>
+  </header>
+  <main>
+    <section class="game-menu" id="menu" aria-labelledby="menu-title">
+      <div class="menu-copy">
+        <h1 id="menu-title" tabindex="-1">Molo <span>Typer</span></h1>
+        <p>Play a song. Type the lyrics.</p>
+        <nav class="menu-actions" aria-label="Main menu">
+          <button type="button" class="menu-action menu-play" id="open-library"><span class="play-icon" aria-hidden="true"></span> Play a song</button>
+          <button type="button" class="menu-action" id="open-setup"><span class="plus-icon" aria-hidden="true"></span> Add a song</button>
+        </nav>
+      </div>
+      <div class="menu-art" aria-hidden="true">
+        <div class="menu-record"></div>
+        <div class="menu-keys"><span>T</span><span>Y</span><span>P</span><span>E</span></div>
+      </div>
+    </section>
+
+    <section class="setup" id="song-library" aria-labelledby="library-title" hidden>
+      <h1 id="library-title" tabindex="-1">Song select</h1>
+      <div class="library-toolbar">
+        <fieldset class="difficulty" id="difficulty" aria-describedby="difficulty-detail">
+          <legend>Difficulty</legend>
+          <div class="difficulty-options">
+            <label><input type="radio" name="difficulty" value="normal" checked><span>Normal</span></label>
+            <label><input type="radio" name="difficulty" value="hard"><span>Hard</span></label>
+          </div>
+          <p id="difficulty-detail">Type in lowercase. Skip words in parentheses.</p>
+        </fieldset>
+        <button type="button" class="secondary" id="library-add">Add a song</button>
+      </div>
+      <div class="library">
+        <p id="library-status" class="source-status" role="status"></p>
+        <ul id="saved-songs"></ul>
+      </div>
+    </section>
+
+    <section class="setup" id="setup" aria-labelledby="setup-title" hidden>
+      <h1 id="setup-title" tabindex="-1">Add a song</h1>
+      <p class="setup-intro">Choose an MP3 and its matching timed lyrics. Cover art is optional.</p>
+      <form id="files">
+        <div class="source-grid">
+          <div class="source">
+            <span class="source-icon audio-icon" aria-hidden="true"></span>
+            <div class="source-info"><label for="song">Audio</label><span id="audio-name">MP3 file</span></div>
+            <label class="file-control"><input id="song" type="file" accept=".mp3,audio/mpeg" aria-label="Choose MP3"><span>Choose MP3</span></label>
+          </div>
+          <div class="source">
+            <span class="source-icon lyric-icon" aria-hidden="true"></span>
+            <div class="source-info"><label for="lrc">Timed lyrics</label><span id="lrc-name">LRC lyrics</span></div>
+            <label class="file-control"><input id="lrc" type="file" accept=".lrc" aria-label="Choose LRC"><span>Choose LRC</span></label>
+          </div>
+        </div>
+        <div class="track-fields">
+          <label>Song name <input id="song-name" type="text" maxlength="200" dir="auto"></label>
+          <label>Artist name <input id="artist-name" type="text" maxlength="200" dir="auto"></label>
+        </div>
+        <div class="source cover-source">
+          <div class="cover-slot" id="cover-preview" aria-hidden="true"></div>
+          <div class="source-info"><label for="cover">Cover art (optional)</label><span id="cover-name">PNG, JPEG, WebP or GIF</span></div>
+          <div class="cover-actions">
+            <label class="file-control"><input id="cover" type="file" accept="image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif" aria-label="Choose cover image"><span>Choose image</span></label>
+            <button id="remove-cover" class="subtle" type="button" hidden>Remove</button>
+          </div>
+        </div>
+        <div class="setup-footer">
+          <p id="source-status" class="source-status" role="status">Both files are required.</p>
+          <button id="save" class="primary" type="submit" disabled>Save song</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="listen" id="listen" aria-labelledby="listen-title" hidden>
+      <div class="listen-toolbar">
+        <button id="listen-back" type="button" class="secondary">Song select</button>
+        <button id="listen-practice" type="button" class="primary">Practice this song</button>
+      </div>
+      <section class="listen-player" aria-label="Music player">
+        <div class="listen-heading">
+          <div class="cover-slot" id="listen-cover" aria-hidden="true"></div>
+          <div>
+            <h1 id="listen-title" tabindex="-1" dir="auto"></h1>
+            <p id="listen-artist" dir="auto"></p>
+          </div>
+        </div>
+        <audio id="listen-audio" preload="metadata"></audio>
+        <div class="listen-timeline">
+          <span id="listen-elapsed" aria-hidden="true">0:00</span>
+          <div class="seek-control">
+            <progress id="listen-progress" max="1" value="0" aria-hidden="true"></progress>
+            <input id="listen-seek" type="range" min="0" max="1" step="any" value="0" aria-label="Song position" disabled>
+          </div>
+          <span id="listen-duration" aria-hidden="true">—</span>
+        </div>
+        <div class="listen-controls">
+          <div class="listen-transport" role="group" aria-label="Playback">
+            <button id="listen-rewind" class="subtle" type="button" aria-label="Back 10 seconds" disabled>−10s</button>
+            <button id="listen-toggle" class="play-button" type="button" aria-label="Play song" disabled><span class="play-icon" aria-hidden="true"></span></button>
+            <button id="listen-forward" class="subtle" type="button" aria-label="Forward 10 seconds" disabled>+10s</button>
+          </div>
+          <label class="listen-volume">Volume <input id="listen-volume" type="range" min="0" max="100" value="100"></label>
+        </div>
+        <p id="listen-status" class="source-status" role="status"></p>
+      </section>
+      <ul id="listen-lyrics" aria-label="Timed lyrics"></ul>
+    </section>
+
+    <div id="session" hidden>
+    <div class="intro">
+      <div>
+        <h1>Typing practice</h1>
+        <p>The next clip starts as soon as you match the lyric.</p>
+      </div>
+      <div class="progress" aria-label="Session progress">
+        <p id="counter"></p>
+        <div class="steps" id="steps" aria-hidden="true"></div>
+      </div>
+    </div>
+
+    <section class="studio" aria-label="Practice clip">
+      <div class="player">
+        <button id="play" class="play-button" type="button" aria-label="Play clip" disabled><span class="play-icon" aria-hidden="true"></span></button>
+        <div id="track-cover" class="cover-slot track-cover" hidden></div>
+        <div class="track">
+          <strong id="track-title"></strong>
+          <span id="track-artist">Local audio</span>
+          <span id="track-bpm"></span>
+        </div>
+        <canvas id="wave" height="42" aria-hidden="true"></canvas>
+        <span id="time" class="time">0:00 / 0:00</span>
+      </div>
+
+      <div class="scoreboard" aria-label="Practice stats">
+        <div><span>Score</span><strong id="score">0</strong></div>
+        <div><span>Clean streak</span><strong id="streak">0</strong></div>
+        <div title="Correct characters per minute, divided by five"><span>WPM</span><strong id="wpm-value">—</strong></div>
+        <div><span id="best-label">Best · Normal</span><strong id="best">—</strong></div>
+      </div>
+
+      <div class="practice">
+        <div class="cue" id="cue">
+          <div id="lyric" class="lyric" dir="auto"></div>
+          <div id="transcript" class="transcript" dir="auto" aria-hidden="true"></div>
+        </div>
+        <div class="up-next" id="up-next" role="group" aria-label="Upcoming lyrics" hidden></div>
+        <textarea id="typing" class="keyboard-input" rows="1" tabindex="-1" aria-label="Type the current lyric" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="status" disabled></textarea>
+        <div class="practice-footer">
+          <div class="feedback">
+            <p id="reward" class="reward" role="status"></p>
+            <p id="status" class="status" role="status"></p>
+          </div>
+          <button id="replay" class="subtle replay" type="button" disabled>
+            <span class="replay-icon" aria-hidden="true"></span><span class="replay-label">Replay</span> <kbd>Esc</kbd>
+          </button>
+        </div>
+      </div>
+    </section>
+    </div>
+  </main>
+  <dialog id="results" class="results" aria-labelledby="results-title" aria-describedby="results-track">
+    <h2 id="results-title" tabindex="-1">Track complete</h2>
+    <p id="results-track" class="results-track" dir="auto"></p>
+    <dl class="results-score">
+      <dt>Score</dt><dd id="results-score"></dd>
+    </dl>
+    <dl class="results-stats">
+      <div><dt>Misses</dt><dd id="results-misses"></dd></div>
+      <div><dt>Accuracy</dt><dd id="results-accuracy"></dd></div>
+      <div><dt>Typing speed</dt><dd id="results-wpm"></dd></div>
+      <div><dt>Finish time</dt><dd id="results-time"></dd></div>
+      <div><dt>Clean lines</dt><dd id="results-clean"></dd></div>
+    </dl>
+    <p id="results-status" class="source-status" role="status"></p>
+    <div class="results-actions">
+      <button id="pick-song" class="secondary" type="button">Pick another song</button>
+      <button id="try-again" class="primary" type="button">Try again</button>
+    </div>
+  </dialog>
+</body>
+</html>

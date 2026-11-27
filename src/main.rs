@@ -1,0 +1,160 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+mod lrc;
+
+use rune::{Context, Source, Sources, Vm};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{borrow::Cow, cell::RefCell, error::Error, path::PathBuf, sync::Arc};
+use tao::{
+    dpi::LogicalSize,
+    event::{Event, WindowEvent},
+    event_loop::{ControlFlow, EventLoopBuilder},
+    window::WindowBuilder,
+};
+use unicode_normalization::UnicodeNormalization;
+use wry::{WebContext, WebViewBuilder, http::Response};
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+enum Action {
+    Parse { text: String },
+    Check { expected: String, typed: String },
+}
+
+#[derive(Deserialize)]
+struct Request {
+    id: u64,
+    #[serde(flatten)]
+    action: Action,
+}
+
+fn rules() -> Result<Vm, Box<dyn Error>> {
+    let context = Context::with_default_modules()?;
+    let runtime = Arc::new(context.runtime()?);
+    let mut sources = Sources::new();
+    sources.insert(Source::new("practice", include_str!("practice.rn"))?)?;
+    let unit = rune::prepare(&mut sources).with_context(&context).build()?;
+    Ok(Vm::new(runtime, Arc::new(unit)))
+}
+
+fn accepts(vm: &mut Vm, expected: &str, typed: &str) -> Result<bool, Box<dyn Error>> {
+    let expected: String = expected.nfc().collect();
+    let typed: String = typed.nfc().collect();
+    let result = vm.call(["accepts"], (expected.as_str(), typed.as_str()))?;
+    Ok(rune::from_value(result)?)
+}
+
+fn respond(vm: &mut Vm, action: Action) -> Result<Value, Box<dyn Error>> {
+    Ok(match action {
+        Action::Parse { text } => json!(lrc::parse(&text)),
+        Action::Check { expected, typed } => json!(accepts(vm, &expected, &typed)?),
+    })
+}
+
+fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
+    let (bytes, content_type): (&[u8], &str) = match path {
+        "/" => (
+            include_bytes!("../ui/index.html"),
+            "text/html; charset=utf-8",
+        ),
+        "/style.css" => (include_bytes!("../ui/style.css"), "text/css; charset=utf-8"),
+        "/app.js" => (
+            include_bytes!("../ui/app.js"),
+            "text/javascript; charset=utf-8",
+        ),
+        "/jsmediatags.min.js" => (
+            include_bytes!("../ui/jsmediatags.min.js"),
+            "text/javascript; charset=utf-8",
+        ),
+        "/LICENSE-jsmediatags.md" => (
+            include_bytes!("../ui/LICENSE-jsmediatags.md"),
+            "text/plain; charset=utf-8",
+        ),
+        "/tempo.js" => (
+            include_bytes!("../ui/tempo.js"),
+            "text/javascript; charset=utf-8",
+        ),
+        "/barlow-700.woff2" => (include_bytes!("../ui/barlow-700.woff2"), "font/woff2"),
+        _ => {
+            return Response::builder()
+                .status(404)
+                .body(Cow::Borrowed(&[][..]))
+                .unwrap();
+        }
+    };
+    Response::builder()
+        .header("Content-Type", content_type)
+        .body(Cow::Borrowed(bytes))
+        .unwrap()
+}
+
+fn run() -> Result<(), Box<dyn Error>> {
+    let rules = RefCell::new(rules()?);
+    let event_loop = EventLoopBuilder::<Value>::with_user_event().build();
+    let proxy = event_loop.create_proxy();
+    let window = WindowBuilder::new()
+        .with_title("Molo Typer")
+        .with_inner_size(LogicalSize::new(1160, 820))
+        .with_min_inner_size(LogicalSize::new(380, 560))
+        .build(&event_loop)?;
+
+    let profile = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .map(|directory| directory.join("Molo Typer").join("WebView2"));
+    let mut web_context = WebContext::new(profile);
+    let webview = WebViewBuilder::new_with_web_context(&mut web_context)
+        .with_custom_protocol("molo".into(), |_, request| asset(request.uri().path()))
+        .with_url("molo://localhost/")
+        .with_navigation_handler(|url| {
+            matches!(
+                url.as_str(),
+                "molo://localhost/" | "http://molo.localhost/" | "https://molo.localhost/"
+            )
+        })
+        .with_ipc_handler(move |message| {
+            let Ok(request) = serde_json::from_str::<Request>(message.body()) else {
+                return;
+            };
+            let response = match respond(&mut rules.borrow_mut(), request.action) {
+                Ok(result) => json!({ "id": request.id, "result": result }),
+                Err(error) => json!({ "id": request.id, "error": error.to_string() }),
+            };
+            let _ = proxy.send_event(response);
+        })
+        .build(&window)?;
+
+    event_loop.run(move |event, _, flow| {
+        *flow = ControlFlow::Wait;
+        match event {
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => *flow = ControlFlow::Exit,
+            Event::UserEvent(response) => {
+                let _ = webview.evaluate_script(&format!("window.receive({response})"));
+            }
+            _ => {}
+        }
+    });
+}
+
+fn main() {
+    if let Err(error) = run() {
+        eprintln!("Molo Typer could not start: {error}");
+        std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rune_requires_the_whole_line_and_accepts_equivalent_unicode() {
+        let mut vm = rules().unwrap();
+        assert!(!accepts(&mut vm, "Keep the beat", "Keep the").unwrap());
+        assert!(!accepts(&mut vm, "Keep the beat", "Keep the beet").unwrap());
+        assert!(accepts(&mut vm, "Café", "Cafe\u{301}").unwrap());
+    }
+}
