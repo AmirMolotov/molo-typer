@@ -11,7 +11,7 @@ From the project folder, run `cargo run` with Rust 1.88 or newer, the Windows C+
 ## Play
 
 1. Choose **Add a song** to select an MP3 and its matching UTF-8 `.lrc` file. The app fills in the title and artist from the MP3 tags when available. Review the names, add optional cover art, and select **Save song**.
-2. In **Song select**, choose a difficulty and select **Practice**. Select **Listen** to hear the full song while following the highlighted lyrics. Use the progress bar, the 10-second skip buttons, or a lyric line to seek.
+2. In **Song select**, choose a difficulty and select **Practice**. Select **Listen** to hear the full song while following the highlighted lyrics and seeing how much time has elapsed and how much remains. Use the progress bar, the 10-second skip buttons, or a lyric line to seek.
 3. Type the lyric anywhere in the practice window. Correct characters brighten as you type. A blinking cursor marks your position in the smaller line beneath the lyric. The next two lyrics appear in muted text below it.
 4. A correct line starts the next clip immediately. If the audio ends first, the app waits for you to finish typing. Click **Replay** or press **Esc** to hear the current clip again.
 5. At the end, review your score, misses, accuracy, typing speed, time, and clean lines. Choose **Try again** or **Pick another song**.

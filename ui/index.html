@@ -101,12 +101,12 @@
         </div>
         <audio id="listen-audio" preload="metadata"></audio>
         <div class="listen-timeline">
-          <span id="listen-elapsed" aria-hidden="true">0:00</span>
+          <span class="listen-time" aria-hidden="true"><strong id="listen-elapsed">0:00</strong>Elapsed</span>
           <div class="seek-control">
             <progress id="listen-progress" max="1" value="0" aria-hidden="true"></progress>
             <input id="listen-seek" type="range" min="0" max="1" step="any" value="0" aria-label="Song position" disabled>
           </div>
-          <span id="listen-duration" aria-hidden="true">—</span>
+          <span class="listen-time" aria-hidden="true"><strong id="listen-remaining">—</strong>Remaining</span>
         </div>
         <div class="listen-controls">
           <div class="listen-transport" role="group" aria-label="Playback">

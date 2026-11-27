@@ -629,12 +629,14 @@ function renderListenPlayer() {
   const duration = listenAudio.duration;
   const seekable = Boolean(listening && Number.isFinite(duration) && duration > 0 && !listenAudio.error);
   const position = seekable ? listenAudio.currentTime : 0;
+  const elapsedTime = clock(position);
+  const remainingTime = seekable ? clock(Math.max(0, Math.floor(duration) - Math.floor(position))) : "—";
   listenSeek.disabled = listenRewind.disabled = listenForward.disabled = !seekable;
   listenSeek.max = listenProgress.max = seekable ? duration : 1;
   listenSeek.value = listenProgress.value = position;
-  listenSeek.setAttribute("aria-valuetext", seekable ? `${clock(position)} of ${clock(duration)}` : "Unavailable");
-  byId("listen-elapsed").textContent = clock(position);
-  byId("listen-duration").textContent = seekable ? clock(duration) : "—";
+  listenSeek.setAttribute("aria-valuetext", seekable ? `${elapsedTime} elapsed, ${remainingTime} remaining of ${clock(duration)}` : "Unavailable");
+  byId("listen-elapsed").textContent = elapsedTime;
+  byId("listen-remaining").textContent = remainingTime;
   const playing = Boolean(listening && !listenAudio.paused && !listenAudio.ended);
   listenToggle.disabled = !listening || Boolean(listenAudio.error);
   listenToggle.classList.toggle("playing", playing);
