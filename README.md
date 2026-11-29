@@ -26,6 +26,8 @@ Select **Edit lyrics** beside a saved song to open it in the Lyric Editor. Paste
 
 Expand **Find a song on YouTube** in the Lyric Editor, search by song or artist, then choose **Import** next to a result. This requires [yt-dlp](https://github.com/yt-dlp/yt-dlp#installation), `ffmpeg`, and `ffprobe` on PATH. If requested, yt-dlp converts available captions for the chosen language to LRC. Captions can include speech and may need editing. Leave the language blank for MP3 only. For YouTube playback support, see the [yt-dlp dependency notes](https://github.com/yt-dlp/yt-dlp#dependencies).
 
+If YouTube asks you to sign in, expand **Use a signed-in YouTube session**, choose a Netscape-format `cookies.txt` exported from your own YouTube session, and select **Retry import**. Molo Typer gives yt-dlp a temporary copy containing only YouTube cookies for the audio and caption requests. Use **Remove session** to clear the selected file. Follow the [yt-dlp guide to exporting YouTube cookies](https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies).
+
 Select one or more songs and choose **Export**. Pick a name and folder for the `.molobundle` file, then select **Save**. Choose **Import bundles** to add songs from one or more of those files. A bundle includes the MP3, timed lyrics, optional cover art, song details, and any known date added. Imports add copies to your library and retain the addition date from the bundle when available.
 
 Select one or more songs and choose **Delete selected** to remove them and their scores from the library. Confirm the deletion in the dialog.

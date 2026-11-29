@@ -46,8 +46,14 @@ enum GameAction {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 enum YoutubeAction {
-    YoutubeSearch { query: String },
-    YoutubeDownload { video_id: String, language: String },
+    YoutubeSearch {
+        query: String,
+    },
+    YoutubeDownload {
+        video_id: String,
+        language: String,
+        session: Option<String>,
+    },
 }
 
 #[derive(Deserialize)]
@@ -214,8 +220,16 @@ fn run() -> Result<(), Box<dyn Error>> {
                                 YoutubeAction::YoutubeSearch { query } => {
                                     Ok(json!(youtube::search(&query)?))
                                 }
-                                YoutubeAction::YoutubeDownload { video_id, language } => {
-                                    let track = youtube::download(&video_id, &language)?;
+                                YoutubeAction::YoutubeDownload {
+                                    video_id,
+                                    language,
+                                    session,
+                                } => {
+                                    let track = youtube::download(
+                                        &video_id,
+                                        &language,
+                                        session.as_deref(),
+                                    )?;
                                     *audio.lock().map_err(
                                         |_| "The downloaded track couldn’t be opened.",
                                     )? = Some((id, track.audio));
@@ -227,7 +241,17 @@ fn run() -> Result<(), Box<dyn Error>> {
                                 }
                             }
                         })();
-                        let _ = proxy.send_event(ipc_response(id, result));
+                        let response = match result {
+                            Err(youtube::YoutubeError::SignInRequired) => json!({
+                                "id": id, "code": "youtube_sign_in",
+                                "error": "YouTube requires a signed-in session for this import."
+                            }),
+                            Err(youtube::YoutubeError::Message(error)) => {
+                                ipc_response(id, Err(error))
+                            }
+                            Ok(result) => ipc_response(id, Ok(result)),
+                        };
+                        let _ = proxy.send_event(response);
                     });
                 }
             }

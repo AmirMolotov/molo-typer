@@ -34,6 +34,58 @@ pub struct Download {
     pub caption_warning: bool,
 }
 
+#[derive(Debug)]
+pub enum YoutubeError {
+    SignInRequired,
+    Message(String),
+}
+
+impl From<String> for YoutubeError {
+    fn from(message: String) -> Self {
+        Self::Message(message)
+    }
+}
+
+impl From<&str> for YoutubeError {
+    fn from(message: &str) -> Self {
+        Self::Message(message.to_owned())
+    }
+}
+
+fn youtube_session(text: &str) -> Result<String, YoutubeError> {
+    let mut lines = text.trim_start_matches('\u{feff}').lines();
+    if text.len() > 512 * 1024
+        || !matches!(
+            lines.next(),
+            Some("# Netscape HTTP Cookie File" | "# HTTP Cookie File")
+        )
+    {
+        return Err("Choose a YouTube cookies.txt file in Netscape format, up to 512 KB.".into());
+    }
+
+    let newline = if cfg!(windows) { "\r\n" } else { "\n" };
+    let mut contents = format!("# Netscape HTTP Cookie File{newline}");
+    let header_length = contents.len();
+    for line in lines {
+        let fields = line.split('\t').collect::<Vec<_>>();
+        if fields.len() != 7 {
+            continue;
+        }
+        let domain = fields[0]
+            .trim_start_matches("#HttpOnly_")
+            .trim_start_matches('.')
+            .to_ascii_lowercase();
+        if domain == "youtube.com" || domain.ends_with(".youtube.com") {
+            contents.push_str(line);
+            contents.push_str(newline);
+        }
+    }
+    if contents.len() == header_length {
+        return Err("This file has no youtube.com cookies. Export a signed-in YouTube session and try again.".into());
+    }
+    Ok(contents)
+}
+
 fn valid_id(id: &str) -> bool {
     id.len() == 11
         && id
@@ -52,12 +104,20 @@ fn valid_language(language: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
 }
 
-fn run(directory: &Path, args: &[&str], seconds: u64) -> Result<String, String> {
+fn run(
+    directory: &Path,
+    args: &[&str],
+    seconds: u64,
+    has_session: bool,
+) -> Result<String, YoutubeError> {
     let stdout = directory.join("stdout.log");
     let stderr = directory.join("stderr.log");
     let spawn = |mut command: Command| {
         #[cfg(windows)]
         command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        if has_session {
+            command.args(["--cookies", "session.txt"]);
+        }
         command
             .args([
                 "--ignore-config",
@@ -104,17 +164,19 @@ fn run(directory: &Path, args: &[&str], seconds: u64) -> Result<String, String> 
         }
         Err(error)
     })
-    .map_err(|error| match error.kind() {
-        io::ErrorKind::NotFound => {
-            "Install yt-dlp and add it to PATH to use YouTube import.".into()
+    .map_err(|error| -> YoutubeError {
+        match error.kind() {
+            io::ErrorKind::NotFound => {
+                "Install yt-dlp and add it to PATH to use YouTube import.".into()
+            }
+            _ => format!("Couldn’t start yt-dlp. {error}").into(),
         }
-        _ => format!("Couldn’t start yt-dlp. {error}"),
     })?;
     let deadline = Instant::now() + Duration::from_secs(seconds);
     loop {
         match child.try_wait() {
             Ok(Some(status)) if status.success() => {
-                return fs::read_to_string(stdout).map_err(|error| error.to_string());
+                return Ok(fs::read_to_string(stdout).map_err(|error| error.to_string())?);
             }
             Ok(Some(_)) => {
                 let output = fs::read_to_string(stderr).unwrap_or_default();
@@ -123,7 +185,10 @@ fn run(directory: &Path, args: &[&str], seconds: u64) -> Result<String, String> 
                     .rev()
                     .find(|line| line.starts_with("ERROR: "));
                 if message.is_some_and(|line| line.contains("Sign in to confirm")) {
-                    return Err("YouTube requires sign-in for this download. Try another result or choose a local MP3.".into());
+                    return Err(YoutubeError::SignInRequired);
+                }
+                if has_session {
+                    return Err("yt-dlp couldn’t import this video with the selected session. Try another result or select a fresh session file.".into());
                 }
                 return Err(message
                     .map(|line| {
@@ -132,7 +197,10 @@ fn run(directory: &Path, args: &[&str], seconds: u64) -> Result<String, String> 
                             .take(360)
                             .collect()
                     })
-                    .unwrap_or_else(|| "yt-dlp couldn’t complete the request. Try again.".into()));
+                    .unwrap_or_else(|| {
+                        "yt-dlp couldn’t complete the request. Try again.".to_string()
+                    })
+                    .into());
             }
             Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(100)),
             Ok(None) | Err(_) => {
@@ -144,7 +212,7 @@ fn run(directory: &Path, args: &[&str], seconds: u64) -> Result<String, String> 
     }
 }
 
-pub fn search(query: &str) -> Result<Vec<Video>, String> {
+pub fn search(query: &str) -> Result<Vec<Video>, YoutubeError> {
     let query = query.trim();
     if query.is_empty() || query.chars().count() > 160 {
         return Err("Enter a song name of up to 160 characters.".into());
@@ -155,6 +223,7 @@ pub fn search(query: &str) -> Result<Vec<Video>, String> {
         directory.path(),
         &["--flat-playlist", "--dump-single-json", "--", &query],
         30,
+        false,
     )?;
     let results: Search = serde_json::from_str(&output)
         .map_err(|_| "yt-dlp returned unreadable search results.".to_string())?;
@@ -171,13 +240,20 @@ pub fn search(query: &str) -> Result<Vec<Video>, String> {
         .collect())
 }
 
-pub fn download(id: &str, language: &str) -> Result<Download, String> {
+pub fn download(id: &str, language: &str, session: Option<&str>) -> Result<Download, YoutubeError> {
     if !valid_id(id) || (!language.is_empty() && !valid_language(language)) {
         return Err(
             "Choose a YouTube result and enter a caption language code such as en or fa.".into(),
         );
     }
     let directory = tempfile::tempdir().map_err(|error| error.to_string())?;
+    if let Some(session) = session {
+        fs::write(
+            directory.path().join("session.txt"),
+            youtube_session(session)?,
+        )
+        .map_err(|_| "Couldn’t open the selected YouTube session for this import.")?;
+    }
     let url = format!("https://www.youtube.com/watch?v={id}");
     run(
         directory.path(),
@@ -200,6 +276,7 @@ pub fn download(id: &str, language: &str) -> Result<Download, String> {
             &url,
         ],
         120,
+        session.is_some(),
     )?;
     let file = File::open(directory.path().join("track.mp3"))
         .map_err(|_| "Choose a video under 20 minutes with downloadable audio.".to_string())?;
@@ -233,6 +310,7 @@ pub fn download(id: &str, language: &str) -> Result<Download, String> {
                 &url,
             ],
             35,
+            session.is_some(),
         )
         .is_err();
         let path = directory.path().join(format!("track.{language}.lrc"));
@@ -256,6 +334,21 @@ pub fn download(id: &str, language: &str) -> Result<Download, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn session_keeps_youtube_cookies_and_discards_other_sites() {
+        let sample = concat!(
+            "# Netscape HTTP Cookie File\r\n",
+            "#HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t123\tSIGNED_IN\tfixture\r\n",
+            ".example.org\tTRUE\t/\tTRUE\t123\tOTHER\tfixture\r\n",
+            "notyoutube.com\tFALSE\t/\tTRUE\t123\tOTHER\tfixture\r\n",
+        );
+        let filtered = youtube_session(sample).unwrap();
+        assert!(filtered.contains("#HttpOnly_.youtube.com"));
+        assert!(!filtered.contains("OTHER"));
+        assert!(youtube_session("# Netscape HTTP Cookie File\n").is_err());
+        assert!(youtube_session("{}").is_err());
+    }
 
     #[test]
     fn youtube_arguments_accept_only_video_ids_and_language_codes() {

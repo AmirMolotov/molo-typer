@@ -56,12 +56,12 @@ const addedDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
 let nextRequest = 0;
 const requests = new Map();
-window.receive = ({ id, result, error }) => {
+window.receive = ({ id, result, error, code }) => {
   const request = requests.get(id);
   if (!request) return;
   requests.delete(id);
   clearTimeout(request.timeout);
-  if (error) request.reject(new Error(error));
+  if (error) request.reject(Object.assign(new Error(error), { code }));
   else request.resolve(result);
 };
 

@@ -189,6 +189,10 @@ main:has(#setup:not([hidden])) { padding-block-start: 12px; }
 .youtube-search :focus-visible, .editor-speed select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 #youtube-caption-help, #youtube-status { margin-top: 8px; }
 #youtube-caption-help { color: var(--muted); font-size: .8rem; }
+#youtube-session { margin-top: 9px; }
+#youtube-session-help { margin-top: 6px; color: var(--muted); font-size: .8rem; }
+.youtube-session-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.youtube-session-actions .primary { min-height: 34px; }
 #youtube-status:empty, #youtube-results:empty, #editor-sync-status:empty { display: none; }
 #editor-sync-status { margin-top: 6px; }
 #youtube-use-captions { min-height: 34px; margin-top: 8px; }

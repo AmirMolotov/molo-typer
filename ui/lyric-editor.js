@@ -18,6 +18,10 @@
   const search = byId("youtube-search");
   const useCaptions = byId("youtube-use-captions");
   const searchResults = byId("youtube-results");
+  const sessionDetails = byId("youtube-session");
+  const cookies = byId("youtube-cookies");
+  const removeSession = byId("youtube-remove-session");
+  const retry = byId("youtube-retry");
   const timestamp = /^\[(\d+):(\d+)(?:\.(\d*))?\]/;
   let rows = [];
   let buttons = [];
@@ -30,6 +34,7 @@
   let downloadedLyrics;
   let selectFirstAfterPaste = false;
   let searching = false;
+  let videoToRetry;
 
   function timeLabel(milliseconds) {
     return `${clock(milliseconds / 1000)}.${String(milliseconds % 1000).padStart(3, "0")}`;
@@ -217,6 +222,7 @@
     const revision = ++waveformRevision;
     peaks = [];
     downloadedLyrics = undefined;
+    videoToRetry = undefined;
     useCaptions.hidden = true;
     syncStatus.textContent = "";
     youtubeStatus("");
@@ -298,10 +304,28 @@
     selectRow(0);
   }
 
-  function importVideo(video) {
-    return runSetup("Downloading MP3 and checking for captions…", async () => {
+  async function importVideo(video) {
+    if (busy) return;
+    const sessionFile = cookies.files[0];
+    let needsSession = false;
+    videoToRetry = undefined;
+    await runSetup("Downloading MP3 and checking for captions…", async () => {
       const captionLanguage = language.value.trim();
-      const track = await host("youtube_download", { video_id: video.id, language: captionLanguage }, 165000);
+      if (sessionFile && sessionFile.size > 512 * 1024) throw new Error("Choose a cookies.txt file up to 512 KB.");
+      const session = sessionFile ? await sessionFile.text() : undefined;
+      let track;
+      try {
+        track = await host("youtube_download", { video_id: video.id, language: captionLanguage, session }, 165000);
+      } catch (error) {
+        if (error.code === "youtube_sign_in") {
+          needsSession = true;
+          sessionDetails.open = true;
+          throw new Error(sessionFile ?
+            "YouTube still requires sign-in. Choose a fresh cookies.txt file and retry." :
+            "YouTube requires sign-in. Choose your YouTube cookies.txt file and retry.");
+        }
+        throw error;
+      }
       const response = await fetch(track.audioPath);
       if (!response.ok) throw new Error("Couldn’t load the downloaded audio. Try importing it again.");
       const name = `${video.title.slice(0, 196)}.mp3`;
@@ -324,8 +348,26 @@
       }
       byId("editor-youtube").open = false;
       sourceStatus("");
-    }, youtubeStatus);
+    }, (message, error) => {
+      if (error) {
+        videoToRetry = video;
+        if (sessionDetails.open) byId("editor-youtube").open = true;
+      }
+      youtubeStatus(message, error);
+    });
+    if (needsSession) cookies.focus();
   }
+
+  cookies.addEventListener("change", updateYoutubeControls);
+  sessionDetails.addEventListener("toggle", updateYoutubeControls);
+  removeSession.addEventListener("click", () => {
+    cookies.value = "";
+    updateYoutubeControls();
+    cookies.focus();
+  });
+  retry.addEventListener("click", () => {
+    if (videoToRetry) importVideo(videoToRetry);
+  });
 
   useCaptions.addEventListener("click", () => {
     if (!editorLyrics.value.trim() || window.confirm("Replace the lyrics in the editor with the downloaded captions?")) loadCaptions();
@@ -333,6 +375,12 @@
   function updateYoutubeControls() {
     search.disabled = query.disabled = busy || searching;
     language.disabled = useCaptions.disabled = busy;
+    const hasSession = Boolean(cookies.files.length);
+    cookies.disabled = removeSession.disabled = busy;
+    removeSession.hidden = !hasSession;
+    retry.hidden = !videoToRetry || !sessionDetails.open;
+    retry.disabled = busy || searching || !hasSession;
+    byId("youtube-session-status").textContent = hasSession ? "Session file selected" : "";
     for (const button of searchResults.querySelectorAll("button")) button.disabled = busy || searching;
   }
 
@@ -343,6 +391,7 @@
       return;
     }
     searching = true;
+    videoToRetry = undefined;
     updateYoutubeControls();
     youtubeStatus("Searching YouTube…");
     try {

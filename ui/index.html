@@ -107,6 +107,16 @@
             <button id="youtube-search" class="secondary" type="button">Search YouTube</button>
           </div>
           <p id="youtube-caption-help">Use a language code like en or fa, or leave it blank for audio only.</p>
+          <details id="youtube-session">
+            <summary>Use a signed-in YouTube session</summary>
+            <p id="youtube-session-help">Choose a Netscape cookies.txt file exported from your signed-in YouTube session. Molo Typer uses only its YouTube cookies for the import.</p>
+            <div class="youtube-session-actions">
+              <label class="file-control"><input id="youtube-cookies" type="file" accept=".txt,text/plain" aria-label="Choose YouTube cookies.txt" aria-describedby="youtube-session-help"><span>Choose cookies.txt</span></label>
+              <span id="youtube-session-status" class="source-status" role="status"></span>
+              <button id="youtube-remove-session" class="subtle" type="button" hidden>Remove session</button>
+              <button id="youtube-retry" class="primary" type="button" hidden>Retry import</button>
+            </div>
+          </details>
           <ul id="youtube-results" aria-label="YouTube search results"></ul>
         </details>
         <p id="youtube-status" class="source-status" role="status"></p>
