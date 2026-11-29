@@ -12,6 +12,8 @@ const saveLrc = byId("save-lrc");
 const editorAudio = byId("editor-audio");
 const editorLyrics = byId("editor-lyrics");
 const editorBack = byId("editor-back");
+const editorLanguages = byId("editor-languages");
+const editorDetails = byId("editor-details");
 const stampLine = byId("stamp-line");
 const song = byId("song");
 const lrc = byId("lrc");
@@ -563,6 +565,8 @@ function updateSetup() {
     !editorLyrics.value.trim() || (!editingSong && !songName.value.trim());
   stampLine.disabled = busy || !Number.isFinite(editorAudio.duration);
   editorBack.disabled = editorLyrics.disabled = busy;
+  editorLanguages.disabled = byId("editor-open-details").disabled = busy;
+  byId("editor-track-fields").hidden = byId("editor-cover-source").hidden = Boolean(editingSong);
   difficultyField.disabled = busy;
   song.disabled = lrc.disabled = cover.disabled = removeCover.disabled = songName.disabled = artistName.disabled = busy;
   byId("change").disabled = byId("library-add").disabled = byId("open-manager").disabled = busy;
@@ -722,6 +726,8 @@ function renderLibraryManager() {
     const artist = document.createElement("span");
     artist.textContent = entry.artist;
     details.append(title, artist);
+    const languageLabel = songLyricLanguages(entry);
+    if (languageLabel) details.append(languageLabel);
     const song = document.createElement("div");
     song.className = "manager-song";
     song.append(cover, details);
@@ -923,6 +929,8 @@ function openListen(entry) {
     }));
     byId("listen-title").textContent = entry.title;
     byId("listen-artist").textContent = entry.artist;
+    const languages = lyricLanguageLabel(entry.lyricLanguages);
+    byId("listen-languages").textContent = languages ? `Lyrics · ${languages}` : "";
     if (entry.cover) byId("listen-cover").append(coverImage(entry.cover));
     listenStatus("");
     listenAudio.src = listenUrl;
@@ -994,6 +1002,8 @@ function renderLibrary() {
     info.className = "library-info";
     info.dir = "auto";
     info.append(title, artist, best);
+    const languageLabel = songLyricLanguages(entry);
+    if (languageLabel) info.append(languageLabel);
     button.type = "button";
     button.className = "primary";
     button.textContent = "Play";
@@ -1166,36 +1176,47 @@ function resetEditor() {
   setCover(undefined);
   delete songName.dataset.autofill;
   delete artistName.dataset.autofill;
-  updateFileLabel("audio-name", "MP3 file");
-  updateFileLabel("lrc-name", "Optional LRC file");
+  editorLanguages.setCustomValidity("");
+  showEditorStage("start");
   sourceStatus("");
+}
+
+function songLyricLanguages(entry) {
+  const languages = lyricLanguageLabel(entry.lyricLanguages);
+  if (!languages) return;
+  const label = document.createElement("span");
+  label.textContent = `Lyrics · ${languages}`;
+  return label;
+}
+
+function showEditorStage(stage) {
+  const stages = ["start", "saved", "youtube", "workspace"];
+  const setup = byId("setup");
+  setup.dataset.stage = stage;
+  for (const id of stages) byId(`editor-${id}`).hidden = id !== stage;
+  byId("editor-open-details").hidden = stage !== "workspace";
+  byId("editor-resume").hidden = !(audioFile || editingSong);
+  editorBack.textContent = stage === "start" ? "Back" : "Editor start";
+  byId("setup-title").focus({ preventScroll: true });
 }
 
 function openEditor(from, entry) {
   if (busy) return;
-  const switching = editingSong?.id !== entry?.id;
+  const switching = entry && editingSong?.id !== entry.id;
   if (switching && editorDirty && !window.confirm("Discard your unsaved changes?")) return;
   if (switching) resetEditor();
-  editingSong = entry;
   editorReturn = from;
-  editorBack.textContent = {
-    menu: "Back to main menu",
-    "song-library": "Back to song select",
-    "library-manager": "Back to library"
-  }[from];
-  byId("setup-intro").dir = "auto";
-  byId("setup-intro").textContent = entry ? `${entry.title} · ${entry.artist}` :
-    "Load a song, paste its lyrics, and sync each line to the audio.";
-  byId("editor-youtube").hidden = Boolean(entry);
-  byId("editor-track-fields").hidden = byId("editor-cover-source").hidden = Boolean(entry);
-  song.closest(".source").hidden = Boolean(entry);
   showPage("setup");
+  if (entry) {
+    editingSong = entry;
+    showEditorStage("workspace");
+  } else showEditorStage("start");
   updateSetup();
   if (!entry || !switching) return;
+  editorLanguages.value = normalizeLyricLanguages(entry.lyricLanguages).join(", ");
   setEditorAudio(entry.audio);
   return runSetup("Opening saved lyrics…", async () => {
     loadedLyrics = editorLyrics.value = await entry.lyrics.text();
-    updateFileLabel("lrc-name", "Saved lyrics");
     sourceStatus("");
   });
 }
@@ -1203,6 +1224,12 @@ function openEditor(from, entry) {
 function saveSong(exportLrc) {
   if (save.disabled) return;
   const title = editingSong?.title ?? songName.value.trim();
+  const requested = editorLanguages.value.split(",").map((value) => value.trim()).filter(Boolean);
+  const lyricLanguages = normalizeLyricLanguages(requested);
+  if (requested.length > 12 || requested.some((value) => !normalizeLyricLanguages([value]).length)) {
+    sourceStatus("Enter up to twelve language codes in Song details, such as en or fa.", true);
+    return;
+  }
   const lyrics = new Blob([editorLyrics.value], { type: "text/plain" });
   return runSetup("Checking audio and lyric timestamps…", async () => {
     const { buffer, audioCopy } = await prepareTrack(editingSong?.audio ?? audioFile, lyrics, {
@@ -1229,6 +1256,7 @@ function saveSong(exportLrc) {
     const entry = editingSong ? undefined : {
       audio: audioCopy,
       lyrics,
+      lyricLanguages,
       cover: coverFile,
       title,
       artist: artistName.value.trim() || "Unknown artist",
@@ -1248,7 +1276,7 @@ function saveSong(exportLrc) {
         if (entry) return store.add(entry);
         const request = store.get(songId);
         request.onsuccess = () => {
-          if (request.result) store.put({ ...request.result, lyrics });
+          if (request.result) store.put({ ...request.result, lyrics, lyricLanguages });
           else store.transaction.abort();
         };
         return request;
@@ -1276,12 +1304,6 @@ function leavePractice(page) {
   transcript.textContent = "";
   byId("track-cover").replaceChildren();
   showPage(page);
-}
-
-function updateFileLabel(id, fallback, file) {
-  const label = byId(id);
-  label.textContent = file?.name ?? fallback;
-  label.title = file?.name ?? "";
 }
 
 function fillTrackNames(file) {
@@ -1313,11 +1335,13 @@ function chooseAudio() {
     sourceStatus("Choose a file ending in .mp3.", true);
     return;
   }
+  if (editorDirty && !window.confirm("Discard your unsaved changes and open a new song?")) return;
+  resetEditor();
   audioFile = file;
   editorDirty = true;
   setEditorAudio(file);
   fillTrackNames(file);
-  updateFileLabel("audio-name", "MP3 file", file);
+  showEditorStage("workspace");
   sourceStatus("");
   updateSetup();
 }
@@ -1336,7 +1360,9 @@ async function importLyrics() {
     editorLyrics.value = text;
     loadedLyrics = editorLyrics.value;
     editorDirty = true;
-    updateFileLabel("lrc-name", "Optional LRC file", file);
+    const metadata = [...text.matchAll(/^\s*\[(?:la|lang|language):([^\]\r\n]+)\]/gim)]
+      .flatMap(([, value]) => value.split(","));
+    if (!editorLanguages.value.trim()) editorLanguages.value = normalizeLyricLanguages(metadata).join(", ");
     sourceStatus("");
   });
   editorLyrics.focus();
@@ -1423,7 +1449,50 @@ byId("menu-manager").addEventListener("click", () => openManager("menu"));
 byId("open-setup").addEventListener("click", () => openEditor("menu"));
 byId("library-add").addEventListener("click", () => openEditor("song-library"));
 byId("manager-add").addEventListener("click", () => openEditor("library-manager"));
-editorBack.addEventListener("click", () => showPage(editorReturn));
+editorBack.addEventListener("click", () => {
+  if (byId("setup").dataset.stage === "start") showPage(editorReturn);
+  else {
+    editorAudio.pause();
+    showEditorStage("start");
+    sourceStatus("");
+  }
+});
+byId("editor-local").addEventListener("click", () => song.click());
+byId("editor-find").addEventListener("click", () => {
+  if (audioFile || editingSong) {
+    if (editorDirty && !window.confirm("Discard your unsaved changes and find a new song?")) return;
+    resetEditor();
+  }
+  showEditorStage("youtube");
+  byId("youtube-query").focus();
+});
+byId("editor-existing").addEventListener("click", () => {
+  const list = byId("editor-saved-songs");
+  list.replaceChildren(...savedSongs.map((entry) => {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "secondary";
+    button.dir = "auto";
+    button.textContent = `${entry.title} · ${entry.artist}`;
+    button.addEventListener("click", () => openEditor(editorReturn, entry));
+    item.append(button);
+    return item;
+  }));
+  if (!savedSongs.length) {
+    const empty = document.createElement("li");
+    empty.textContent = "Your library has no songs yet.";
+    list.append(empty);
+  }
+  showEditorStage("saved");
+});
+byId("editor-resume").addEventListener("click", () => showEditorStage("workspace"));
+byId("editor-open-details").addEventListener("click", () => editorDetails.showModal());
+byId("editor-close-details").addEventListener("click", () => editorDetails.close());
+editorLanguages.addEventListener("input", () => {
+  editorDirty = true;
+  updateSetup();
+});
 byId("open-manager").addEventListener("click", () => openManager("song-library"));
 managerBack.addEventListener("click", () => showPage(managerBack.dataset.page));
 selectAllSongs.addEventListener("change", () => {

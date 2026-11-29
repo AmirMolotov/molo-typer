@@ -53,6 +53,7 @@ enum YoutubeAction {
         video_id: String,
         language: String,
         session: Option<String>,
+        browser: Option<youtube::Browser>,
     },
 }
 
@@ -224,11 +225,13 @@ fn run() -> Result<(), Box<dyn Error>> {
                                     video_id,
                                     language,
                                     session,
+                                    browser,
                                 } => {
                                     let track = youtube::download(
                                         &video_id,
                                         &language,
                                         session.as_deref(),
+                                        browser,
                                     )?;
                                     *audio.lock().map_err(
                                         |_| "The downloaded track couldn’t be opened.",

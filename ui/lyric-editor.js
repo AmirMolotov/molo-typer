@@ -3,6 +3,7 @@
 {
   const audio = editorAudio;
   const seek = byId("editor-seek");
+  const fitWave = byId("editor-fit-wave");
   const wave = byId("editor-waveform");
   const ruler = byId("editor-ruler");
   const waveStatus = byId("editor-wave-status");
@@ -20,6 +21,7 @@
   const searchResults = byId("youtube-results");
   const sessionDetails = byId("youtube-session");
   const cookies = byId("youtube-cookies");
+  const browserSession = byId("youtube-browser");
   const removeSession = byId("youtube-remove-session");
   const retry = byId("youtube-retry");
   const timestamp = /^\[(\d+):(\d+)(?:\.(\d*))?\]/;
@@ -32,9 +34,14 @@
   let waveformRevision = 0;
   let frame = 0;
   let downloadedLyrics;
+  let downloadedCaptionLanguage;
   let selectFirstAfterPaste = false;
   let searching = false;
   let videoToRetry;
+  let zoom = 1;
+  let viewStart = 0;
+  let rulerStart;
+  let rulerEnd;
 
   function timeLabel(milliseconds) {
     return `${clock(milliseconds / 1000)}.${String(milliseconds % 1000).padStart(3, "0")}`;
@@ -122,7 +129,7 @@
           button.append(timing, lyric);
           button.addEventListener("click", () => {
             selectRow(index);
-            editorLyrics.focus({ preventScroll: true });
+            if (row.milliseconds !== undefined) seekTo((row.milliseconds + lyricOffset) / 1000);
           });
           item.append(button);
           return button;
@@ -160,7 +167,39 @@
   }
 
   function seekTo(seconds) {
-    if (Number.isFinite(audio.duration)) audio.currentTime = Math.min(audio.duration, Math.max(0, seconds));
+    if (!Number.isFinite(audio.duration)) return;
+    const position = Math.min(audio.duration, Math.max(0, seconds));
+    if (position < viewStart || position > viewStart + audio.duration / zoom) {
+      setWaveWindow(position - audio.duration / zoom / 2, zoom);
+    }
+    audio.currentTime = position;
+    renderTransport();
+  }
+
+  function setWaveWindow(start, nextZoom) {
+    if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+    zoom = nextZoom;
+    viewStart = Math.max(0, Math.min(audio.duration - audio.duration / zoom, start));
+  }
+
+  function zoomWave(factor, anchor) {
+    const duration = audio.duration;
+    if (!Number.isFinite(duration) || duration <= 0) return;
+    const limit = Math.max(1, Math.min(24, duration));
+    const nextZoom = Math.max(1, Math.min(limit, zoom * factor));
+    setWaveWindow(viewStart + anchor * (duration / zoom - duration / nextZoom), nextZoom);
+    renderTransport();
+  }
+
+  function renderRuler(start, end) {
+    if (rulerStart === start && rulerEnd === end) return;
+    rulerStart = start;
+    rulerEnd = end;
+    for (const [index, tick] of [...ruler.children].entries()) {
+      const seconds = start + (end - start) * index / 4;
+      tick.textContent = Number.isFinite(seconds) ?
+        (zoom > 1 ? timeLabel(Math.round(seconds * 1000)).slice(0, -2) : clock(seconds)) : "—";
+    }
   }
 
   function drawTimeline() {
@@ -181,13 +220,18 @@
       ctx.fillRect(Math.min(width - 1, index * width / 4), 0, 1, height);
     }
     if (!Number.isFinite(duration)) return;
-    const playhead = audio.currentTime / duration * width || 0;
+    const span = duration / zoom;
+    const playhead = (audio.currentTime - viewStart) / span * width || 0;
     for (let x = 0; x < width; x += 3) {
-      const peak = peaks[Math.floor(x / width * peaks.length)] ?? 0;
+      const start = Math.floor((viewStart + x / width * span) / duration * peaks.length);
+      const end = Math.min(peaks.length, Math.ceil((viewStart + (x + 3) / width * span) / duration * peaks.length));
+      let peak = 0;
+      for (let index = start; index < end; index++) peak = Math.max(peak, peaks[index]);
       const magnitude = Math.max(1, peak * (height - 10));
       ctx.fillStyle = x < playhead ? "#d1b2ff" : "#79668f";
       ctx.fillRect(x, (height - magnitude) / 2, 2, magnitude);
     }
+    if (playhead < 0 || playhead > width) return;
     const cursor = Math.min(width - 1, playhead);
     ctx.fillStyle = "#f3eefb";
     ctx.fillRect(cursor, 0, 1, height);
@@ -202,18 +246,24 @@
     const duration = audio.duration;
     const loaded = Number.isFinite(duration);
     const position = Math.round(audio.currentTime * 1000);
-    seek.max = loaded ? duration : 1;
-    seek.value = audio.currentTime;
-    seek.setAttribute("aria-valuetext", `${clock(audio.currentTime)} of ${loaded ? clock(duration) : "unknown duration"}`);
+    seek.min = loaded ? viewStart : 0;
+    seek.max = loaded ? Math.min(duration, viewStart + duration / zoom) : 1;
+    seek.value = String(audio.currentTime);
+    seek.setAttribute("aria-valuetext", `${clock(audio.currentTime)} of ${loaded ? clock(duration) : "unknown duration"}, ${zoom.toFixed(1)} times zoom`);
+    renderRuler(loaded ? viewStart : undefined, loaded ? Number(seek.max) : undefined);
     byId("editor-position").textContent = `${timeLabel(position)} / ${loaded ? clock(duration) : "—"}`;
     playButton.setAttribute("aria-label", audio.paused ? "Play song" : "Pause song");
     playButton.classList.toggle("playing", !audio.paused);
     playButton.disabled = seek.disabled = speed.disabled = !loaded;
+    fitWave.hidden = !loaded || zoom === 1;
     byId("editor-rewind").disabled = byId("editor-forward").disabled = !loaded;
     drawTimeline();
   }
 
   function animatePlayhead() {
+    if (audio.currentTime > viewStart + audio.duration / zoom || audio.currentTime < viewStart) {
+      setWaveWindow(audio.currentTime - audio.duration / zoom / 6, zoom);
+    }
     renderTransport();
     if (!audio.paused && !audio.ended) frame = requestAnimationFrame(animatePlayhead);
   }
@@ -221,7 +271,10 @@
   audio.addEventListener("editoraudiochange", async ({ detail: file }) => {
     const revision = ++waveformRevision;
     peaks = [];
+    zoom = 1;
+    viewStart = 0;
     downloadedLyrics = undefined;
+    downloadedCaptionLanguage = undefined;
     videoToRetry = undefined;
     useCaptions.hidden = true;
     syncStatus.textContent = "";
@@ -233,7 +286,7 @@
     try {
       const buffer = await context.decodeAudioData(await file.arrayBuffer());
       if (revision !== waveformRevision) return;
-      const bins = 1000;
+      const bins = 10000;
       peaks = Array(bins).fill(0);
       const stride = Math.max(1, Math.floor(buffer.length / 180000));
       for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
@@ -251,22 +304,53 @@
     drawTimeline();
   });
 
-  audio.addEventListener("durationchange", () => {
-    ruler.replaceChildren(...[0, .25, .5, .75, 1].map((fraction) => {
-      const tick = document.createElement("span");
-      tick.textContent = Number.isFinite(audio.duration) ? clock(audio.duration * fraction) : "—";
-      return tick;
-    }));
-    renderTransport();
-  });
+  ruler.replaceChildren(...Array.from({ length: 5 }, () => {
+    const tick = document.createElement("span");
+    tick.textContent = "—";
+    return tick;
+  }));
+  audio.addEventListener("durationchange", renderTransport);
   audio.addEventListener("play", () => {
     cancelAnimationFrame(frame);
     animatePlayhead();
   });
   for (const event of ["pause", "ended", "seeked", "emptied"]) audio.addEventListener(event, renderTransport);
-  playButton.addEventListener("click", () => {
+  function togglePlayback() {
+    if (playButton.disabled) return;
     if (audio.paused) audio.play().catch(() => sourceStatus("The preview couldn’t start.", true));
     else audio.pause();
+  }
+  playButton.addEventListener("click", togglePlayback);
+  byId("editor-show-lyrics").addEventListener("click", () => setEditorPane("lyrics"));
+  byId("editor-show-sync").addEventListener("click", () => setEditorPane("sync"));
+  function setEditorPane(pane) {
+    byId("editor-workspace").dataset.pane = pane;
+    byId("editor-show-lyrics").setAttribute("aria-pressed", String(pane === "lyrics"));
+    byId("editor-show-sync").setAttribute("aria-pressed", String(pane === "sync"));
+  }
+  seek.addEventListener("wheel", (event) => {
+    if (seek.disabled) return;
+    const delta = event.deltaY || event.deltaX;
+    if (!delta) return;
+    event.preventDefault();
+    if (event.shiftKey) {
+      setWaveWindow(viewStart + Math.sign(delta) * audio.duration / zoom / 4, zoom);
+      renderTransport();
+    } else {
+      const bounds = seek.getBoundingClientRect();
+      const anchor = (event.clientX - bounds.left) / bounds.width;
+      zoomWave(delta < 0 ? 1.35 : 1 / 1.35, anchor);
+    }
+  }, { passive: false });
+  seek.addEventListener("keydown", (event) => {
+    if (event.key !== "+" && event.key !== "-" && event.key !== "=") return;
+    event.preventDefault();
+    zoomWave(event.key === "-" ? 1 / 1.35 : 1.35, .5);
+  });
+  fitWave.addEventListener("click", () => {
+    setWaveWindow(0, 1);
+    renderTransport();
+    seek.focus({ preventScroll: true });
   });
   speed.addEventListener("change", () => { audio.playbackRate = Number(speed.value); });
   seek.addEventListener("input", () => { seekTo(seek.valueAsNumber); renderTransport(); });
@@ -286,7 +370,11 @@
   });
   editorLyrics.addEventListener("selectionchange", () => renderSelection(true));
   byId("setup").addEventListener("keydown", (event) => {
-    if (event.ctrlKey && event.key === "Enter" && !event.isComposing && event.target !== query) {
+    if (byId("editor-workspace").hidden || event.isComposing || event.target.closest("dialog")) return;
+    if (event.key === " " && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+      event.preventDefault();
+      if (!event.repeat) togglePlayback();
+    } else if (event.ctrlKey && event.key === "Enter") {
       event.preventDefault();
       setAtPlayhead();
     }
@@ -295,18 +383,19 @@
 
   function loadCaptions() {
     editorLyrics.value = loadedLyrics = downloadedLyrics;
+    editorLanguages.value = normalizeLyricLanguages([downloadedCaptionLanguage]).join(", ");
     downloadedLyrics = undefined;
     useCaptions.hidden = true;
-    updateFileLabel("lrc-name", "YouTube captions");
     editorDirty = true;
-    youtubeStatus("Captions loaded. Review the timing and text before saving.");
+    sourceStatus("Captions loaded. Review their timing and text before saving.");
     updateSetup();
     selectRow(0);
   }
 
   async function importVideo(video) {
     if (busy) return;
-    const sessionFile = cookies.files[0];
+    const browser = browserSession.value || undefined;
+    const sessionFile = browser ? undefined : cookies.files[0];
     let needsSession = false;
     videoToRetry = undefined;
     await runSetup("Downloading MP3 and checking for captions…", async () => {
@@ -315,14 +404,14 @@
       const session = sessionFile ? await sessionFile.text() : undefined;
       let track;
       try {
-        track = await host("youtube_download", { video_id: video.id, language: captionLanguage, session }, 165000);
+        track = await host("youtube_download", { video_id: video.id, language: captionLanguage, session, browser }, 165000);
       } catch (error) {
         if (error.code === "youtube_sign_in") {
           needsSession = true;
           sessionDetails.open = true;
-          throw new Error(sessionFile ?
-            "YouTube still requires sign-in. Choose a fresh cookies.txt file and retry." :
-            "YouTube requires sign-in. Choose your YouTube cookies.txt file and retry.");
+          throw new Error(sessionFile || browser ?
+            "YouTube still requires sign-in. Try a browser signed in to YouTube or choose a fresh cookies.txt file." :
+            "YouTube requires sign-in. Select a browser where you’re signed in and retry.");
         }
         throw error;
       }
@@ -336,32 +425,38 @@
       songName.value = video.title.slice(0, 200);
       artistName.value = (video.channel ?? "").slice(0, 200);
       songName.dataset.autofill = artistName.dataset.autofill = "";
-      updateFileLabel("audio-name", "MP3 file", file);
       downloadedLyrics = track.lyrics;
+      downloadedCaptionLanguage = captionLanguage;
+      showEditorStage("workspace");
       if (downloadedLyrics && !editorLyrics.value.trim()) {
         loadCaptions();
       } else {
         useCaptions.hidden = !downloadedLyrics;
         const message = downloadedLyrics ? "Captions are available for this video." : track.captionWarning ?
           "Captions couldn’t be downloaded." : captionLanguage ? "No captions found in that language." : "";
-        youtubeStatus(`Audio imported. ${message}`.trim());
+        sourceStatus(`Audio imported. ${message}`.trim());
       }
-      byId("editor-youtube").open = false;
-      sourceStatus("");
     }, (message, error) => {
       if (error) {
         videoToRetry = video;
-        if (sessionDetails.open) byId("editor-youtube").open = true;
       }
       youtubeStatus(message, error);
     });
-    if (needsSession) cookies.focus();
+    if (needsSession) browserSession.focus();
   }
 
-  cookies.addEventListener("change", updateYoutubeControls);
+  cookies.addEventListener("change", () => {
+    if (cookies.files.length) browserSession.value = "";
+    updateYoutubeControls();
+  });
+  browserSession.addEventListener("change", () => {
+    if (browserSession.value) cookies.value = "";
+    updateYoutubeControls();
+  });
   sessionDetails.addEventListener("toggle", updateYoutubeControls);
   removeSession.addEventListener("click", () => {
     cookies.value = "";
+    browserSession.value = "";
     updateYoutubeControls();
     cookies.focus();
   });
@@ -375,12 +470,12 @@
   function updateYoutubeControls() {
     search.disabled = query.disabled = busy || searching;
     language.disabled = useCaptions.disabled = busy;
-    const hasSession = Boolean(cookies.files.length);
-    cookies.disabled = removeSession.disabled = busy;
+    const hasSession = Boolean(browserSession.value || cookies.files.length);
+    browserSession.disabled = cookies.disabled = removeSession.disabled = busy;
     removeSession.hidden = !hasSession;
     retry.hidden = !videoToRetry || !sessionDetails.open;
     retry.disabled = busy || searching || !hasSession;
-    byId("youtube-session-status").textContent = hasSession ? "Session file selected" : "";
+    byId("youtube-session-status").textContent = cookies.files.length ? "Session file selected" : "";
     for (const button of searchResults.querySelectorAll("button")) button.disabled = busy || searching;
   }
 
@@ -433,8 +528,9 @@
     if (event.key === "Enter") event.preventDefault();
   });
   document.addEventListener("editorstatechange", () => {
-    const saved = Boolean(editingSong);
-    byId("youtube-status").hidden = saved;
+    const languages = lyricLanguageLabel(editorLanguages.value.split(","));
+    byId("editor-language-summary").textContent = languages ? `· ${languages}` : "";
+    byId("editor-player-title").textContent = editingSong?.title || songName.value.trim() || "Audio timeline";
     updateYoutubeControls();
     updateRows();
   });

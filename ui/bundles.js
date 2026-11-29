@@ -6,6 +6,23 @@ const bundleHeaderSize = 12;
 const bundleManifestLimit = 4 * 1024 * 1024;
 const bundleEncoder = new TextEncoder();
 const bundleDecoder = new TextDecoder("utf-8", { fatal: true });
+const languageNames = new Intl.DisplayNames(["en"], { type: "language" });
+
+function normalizeLyricLanguages(values) {
+  if (!Array.isArray(values)) return [];
+  return [...new Set(values.slice(0, 12).flatMap((value) => {
+    if (typeof value !== "string" || value.length > 35) return [];
+    try {
+      return Intl.getCanonicalLocales(value.trim());
+    } catch {
+      return [];
+    }
+  }))];
+}
+
+function lyricLanguageLabel(values) {
+  return normalizeLyricLanguages(values).map((tag) => languageNames.of(tag)).join(", ");
+}
 
 function makeSongBundle(songs) {
   const manifest = bundleEncoder.encode(JSON.stringify(songs.map((song) => ({
@@ -13,6 +30,7 @@ function makeSongBundle(songs) {
     artist: song.artist,
     addedAt: song.addedAt,
     bpm: song.bpm,
+    lyricLanguages: song.lyricLanguages,
     audioSize: song.audio.size,
     lyricsSize: song.lyrics.size,
     coverSize: song.cover?.size ?? 0,
@@ -63,6 +81,8 @@ async function readSongBundle(file) {
     };
     if (Number.isSafeInteger(addedAt) && addedAt >= 0 && addedAt <= 8.64e15) song.addedAt = addedAt;
     if (bpm === null || (Number.isFinite(bpm) && bpm > 0)) song.bpm = bpm;
+    const languages = normalizeLyricLanguages(entry.lyricLanguages);
+    if (languages.length) song.lyricLanguages = languages;
     if (coverSize !== 0) {
       const imageType = ["image/png", "image/jpeg", "image/webp", "image/gif"].includes(coverType) ? coverType : "";
       song.cover = readPart(coverSize, imageType);

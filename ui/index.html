@@ -83,24 +83,26 @@
     </section>
 
     <section class="setup" id="setup" aria-labelledby="setup-title" hidden>
-      <button id="editor-back" class="subtle" type="button">Back</button>
-      <h1 id="setup-title" tabindex="-1">Lyric Editor</h1>
-      <p class="setup-intro" id="setup-intro">Load a song, paste its lyrics, and sync each line to the audio.</p>
+      <div class="editor-heading">
+        <button id="editor-back" class="subtle" type="button">Back</button>
+        <h1 id="setup-title" tabindex="-1">Lyric Editor</h1>
+        <button id="editor-open-details" class="secondary" type="button" hidden>Song details</button>
+      </div>
       <form id="files">
-        <div class="source-grid">
-          <div class="source">
-            <span class="source-icon audio-icon" aria-hidden="true"></span>
-            <div class="source-info"><label for="song">Audio</label><span id="audio-name">MP3 file</span></div>
-            <label class="file-control"><input id="song" type="file" accept=".mp3,audio/mpeg" aria-label="Choose MP3"><span>Choose MP3</span></label>
-          </div>
-          <div class="source">
-            <span class="source-icon lyric-icon" aria-hidden="true"></span>
-            <div class="source-info"><label for="lrc">Import lyrics</label><span id="lrc-name">Optional LRC file</span></div>
-            <label class="file-control"><input id="lrc" type="file" accept=".lrc,.txt" aria-label="Choose LRC or text file"><span>Choose lyrics</span></label>
-          </div>
-        </div>
-        <details id="editor-youtube">
-          <summary>Find a song on YouTube</summary>
+        <input id="song" type="file" accept=".mp3,audio/mpeg" aria-label="Choose MP3" hidden>
+        <section id="editor-start" class="editor-start" aria-labelledby="editor-start-title">
+          <h2 id="editor-start-title">What would you like to do?</h2>
+          <button id="editor-local" class="secondary" type="button">Open an MP3</button>
+          <button id="editor-find" class="secondary" type="button">Find a song on YouTube</button>
+          <button id="editor-existing" class="secondary" type="button">Edit a saved song</button>
+          <button id="editor-resume" class="secondary" type="button" hidden>Resume draft</button>
+        </section>
+        <section id="editor-saved" aria-labelledby="editor-saved-title" hidden>
+          <h2 id="editor-saved-title">Edit a saved song</h2>
+          <ul id="editor-saved-songs" aria-label="Saved songs"></ul>
+        </section>
+        <section id="editor-youtube" aria-labelledby="editor-youtube-title" hidden>
+          <h2 id="editor-youtube-title">Find a song on YouTube</h2>
           <div class="youtube-search">
             <label>Song or artist <input id="youtube-query" type="search" maxlength="160" placeholder="Search by song or artist" dir="auto"></label>
             <label>Caption language <input id="youtube-language" type="text" maxlength="20" value="en" placeholder="e.g. en or fa" aria-describedby="youtube-caption-help" spellcheck="false"></label>
@@ -109,18 +111,24 @@
           <p id="youtube-caption-help">Use a language code like en or fa, or leave it blank for audio only.</p>
           <details id="youtube-session">
             <summary>Use a signed-in YouTube session</summary>
-            <p id="youtube-session-help">Choose a Netscape cookies.txt file exported from your signed-in YouTube session. Molo Typer uses only its YouTube cookies for the import.</p>
+            <p id="youtube-session-help">Choose a browser signed in to YouTube. yt-dlp uses that session for this import. You can also choose a cookies.txt file.</p>
             <div class="youtube-session-actions">
+              <select id="youtube-browser" aria-label="Browser signed in to YouTube" aria-describedby="youtube-session-help">
+                <option value="">Choose browser</option>
+                <option value="firefox">Firefox</option>
+                <option value="chrome">Chrome</option>
+                <option value="edge">Microsoft Edge</option>
+              </select>
               <label class="file-control"><input id="youtube-cookies" type="file" accept=".txt,text/plain" aria-label="Choose YouTube cookies.txt" aria-describedby="youtube-session-help"><span>Choose cookies.txt</span></label>
               <span id="youtube-session-status" class="source-status" role="status"></span>
               <button id="youtube-remove-session" class="subtle" type="button" hidden>Remove session</button>
               <button id="youtube-retry" class="primary" type="button" hidden>Retry import</button>
             </div>
           </details>
+          <p id="youtube-status" class="source-status" role="status"></p>
           <ul id="youtube-results" aria-label="YouTube search results"></ul>
-        </details>
-        <p id="youtube-status" class="source-status" role="status"></p>
-        <button id="youtube-use-captions" class="secondary" type="button" hidden>Use downloaded captions</button>
+        </section>
+        <div id="editor-workspace" hidden>
         <section class="editor-player" aria-labelledby="editor-player-title">
           <audio id="editor-audio" preload="metadata" hidden></audio>
           <div class="editor-transport">
@@ -135,27 +143,36 @@
                   <option value=".65">0.65×</option><option value=".8">0.8×</option><option value="1" selected>1×</option>
                 </select>
               </label>
+              <button type="button" id="editor-fit-wave" class="secondary" title="Fit the whole song on the timeline" hidden>Fit</button>
             </div>
           </div>
           <div class="editor-wave">
             <canvas id="editor-waveform" height="75" aria-hidden="true"></canvas>
             <p id="editor-wave-status">Load a song to see its waveform.</p>
-            <input id="editor-seek" type="range" min="0" max="1" value="0" step=".001" aria-label="Seek in song" disabled>
+            <input id="editor-seek" type="range" min="0" max="1" value="0" step=".001" aria-label="Seek in song" title="Scroll to zoom. Shift+scroll to pan." disabled>
           </div>
           <div id="editor-ruler" class="editor-ruler" aria-hidden="true"></div>
         </section>
+        <div class="editor-pane-buttons" role="group" aria-label="Visible editor pane">
+          <button id="editor-show-lyrics" class="subtle" type="button" aria-pressed="true">Lyrics</button>
+          <button id="editor-show-sync" class="subtle" type="button" aria-pressed="false">Sync lines</button>
+        </div>
         <div class="lyric-editor">
           <div class="editor-text">
-            <label for="editor-lyrics">Lyrics</label>
-            <p id="editor-help">Paste the whole song, one lyric per line. You can also edit timestamps directly.</p>
+            <div class="editor-sync-heading">
+              <label for="editor-lyrics">Lyrics <span id="editor-language-summary"></span></label>
+              <label class="file-control"><input id="lrc" type="file" accept=".lrc,.txt" aria-label="Choose LRC or text file"><span>Import lyrics</span></label>
+            </div>
+            <p id="editor-help">Paste one lyric per line. Use Shift+Space to type a space.</p>
             <textarea id="editor-lyrics" rows="9" spellcheck="false" aria-describedby="editor-help" placeholder="Paste your lyrics here"></textarea>
+            <button id="youtube-use-captions" class="subtle" type="button" hidden>Use downloaded captions</button>
           </div>
           <div class="editor-sync">
             <div class="editor-sync-heading">
               <h2>Sync lines</h2>
               <span id="editor-line-count" role="status"></span>
             </div>
-            <p id="editor-sync-help">Play the song and press Ctrl+Enter when the selected line starts.</p>
+            <p id="editor-sync-help">Space plays or pauses. Ctrl+Enter sets the time and advances.</p>
             <ol id="editor-lines" aria-label="Lyric lines to sync"></ol>
             <div class="editor-sync-actions" role="group" aria-label="Line timing">
               <button id="stamp-line" class="primary" type="button" aria-keyshortcuts="Control+Enter" disabled>Set time &amp; next</button>
@@ -166,10 +183,21 @@
             <p id="editor-sync-status" class="source-status error" role="status"></p>
           </div>
         </div>
+        <div class="editor-actions">
+          <button id="save" class="secondary" type="submit" disabled>Save to library</button>
+          <button id="save-lrc" class="primary" type="submit" disabled>Save &amp; export LRC</button>
+        </div>
+        </div>
+        <dialog id="editor-details" class="modal" aria-labelledby="editor-details-title">
+        <h2 id="editor-details-title">Song details</h2>
         <div class="track-fields" id="editor-track-fields">
           <label>Song name <input id="song-name" type="text" maxlength="200" dir="auto"></label>
           <label>Artist name <input id="artist-name" type="text" maxlength="200" dir="auto" placeholder="Unknown artist"></label>
         </div>
+        <div class="track-fields">
+          <label>Lyric languages <input id="editor-languages" type="text" maxlength="160" placeholder="en, fa" aria-describedby="editor-language-help" spellcheck="false"></label>
+        </div>
+        <p id="editor-language-help">Enter language codes separated by commas. For example, en for English and fa for Persian.</p>
         <div class="source cover-source" id="editor-cover-source">
           <div class="cover-slot" id="cover-preview" aria-hidden="true"></div>
           <div class="source-info"><label for="cover">Cover art (optional)</label><span id="cover-name">PNG, JPEG, WebP or GIF</span></div>
@@ -178,13 +206,11 @@
             <button id="remove-cover" class="subtle" type="button" hidden>Remove</button>
           </div>
         </div>
-        <div class="setup-footer">
-          <p id="source-status" class="source-status" role="status"></p>
-          <div class="editor-actions">
-            <button id="save" class="secondary" type="submit" disabled>Save to library</button>
-            <button id="save-lrc" class="primary" type="submit" disabled>Save &amp; export LRC</button>
-          </div>
+        <div class="modal-actions">
+          <button id="editor-close-details" class="primary" type="button">Done</button>
         </div>
+        </dialog>
+        <p id="source-status" class="source-status" role="status"></p>
       </form>
     </section>
 
@@ -199,6 +225,7 @@
           <div>
             <h1 id="listen-title" tabindex="-1" dir="auto"></h1>
             <p id="listen-artist" dir="auto"></p>
+            <p id="listen-languages" dir="auto"></p>
           </div>
         </div>
         <audio id="listen-audio" preload="metadata"></audio>

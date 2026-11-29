@@ -22,11 +22,15 @@ The library stores your audio, lyrics, and optional cover art in the app’s loc
 
 Open **Library** from the main menu or Song select to see your songs, artists, and dates added. Songs saved before date tracking show **Unknown**.
 
-Select **Edit lyrics** beside a saved song to open it in the Lyric Editor. Paste the whole song or import an LRC or plain-text file. Select a line, play or seek on the waveform, and choose **Set time & next** or press **Ctrl+Enter** when the line starts. **Go to time** returns to a marked line. Use **−0.1s** and **+0.1s** to fine-tune its timing. **Save & export LRC** writes an `.lrc` file to a location you choose and saves the lyrics to the library.
+Open **Lyric Editor** and choose a local MP3, a YouTube result, or a saved song. The editing workspace keeps the waveform, lyrics, and timing controls on one screen. Hover over the waveform and scroll to zoom. Shift+scroll pans the zoomed timeline, and **Fit** shows the whole song again. Click a timed line to seek directly to it.
 
-Expand **Find a song on YouTube** in the Lyric Editor, search by song or artist, then choose **Import** next to a result. This requires [yt-dlp](https://github.com/yt-dlp/yt-dlp#installation), `ffmpeg`, and `ffprobe` on PATH. If requested, yt-dlp converts available captions for the chosen language to LRC. Captions can include speech and may need editing. Leave the language blank for MP3 only. For YouTube playback support, see the [yt-dlp dependency notes](https://github.com/yt-dlp/yt-dlp#dependencies).
+Paste the whole song or import an LRC or plain-text file. Press **Space** to play or pause in the workspace, **Shift+Space** to type a space in the lyrics box, and **Ctrl+Enter** to set the current line’s time and advance. Use **−0.1s** and **+0.1s** to fine-tune a timestamp. **Save & export LRC** saves the lyrics to the library and writes an `.lrc` file to a location you choose.
 
-If YouTube asks you to sign in, expand **Use a signed-in YouTube session**, choose a Netscape-format `cookies.txt` exported from your own YouTube session, and select **Retry import**. Molo Typer gives yt-dlp a temporary copy containing only YouTube cookies for the audio and caption requests. Use **Remove session** to clear the selected file. Follow the [yt-dlp guide to exporting YouTube cookies](https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies).
+Use **Song details** to label lyrics in one or more languages (for example, `en, fa`). The labels appear in the library and carry over in song bundles. Lyrics loaded from YouTube captions are labeled automatically.
+
+Choose **Find a song on YouTube**, search by song or artist, then choose **Import** beside a result. This requires [yt-dlp](https://github.com/yt-dlp/yt-dlp#installation), `ffmpeg`, and `ffprobe` on PATH. Available captions for the selected language can be converted to LRC. Leave the language blank for MP3 only.
+
+If YouTube asks you to sign in, select a browser where you’re already signed in and click **Retry import**. yt-dlp reads the selected browser session on demand. You can also choose a YouTube `cookies.txt` file manually. See [yt-dlp’s browser and file sign-in options](https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp).
 
 Select one or more songs and choose **Export**. Pick a name and folder for the `.molobundle` file, then select **Save**. Choose **Import bundles** to add songs from one or more of those files. A bundle includes the MP3, timed lyrics, optional cover art, song details, and any known date added. Imports add copies to your library and retain the addition date from the bundle when available.
 
