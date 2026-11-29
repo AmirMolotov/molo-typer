@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://lrclib.net; style-src 'self'; script-src 'self'; img-src 'self' blob:; media-src blob:; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://lrclib.net https://coverartarchive.org https://archive.org https://*.archive.org; style-src 'self'; script-src 'self'; img-src 'self' blob:; media-src blob:; object-src 'none'; base-uri 'none'">
   <title>Molo Typer</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/jsmediatags.min.js" defer></script>
@@ -11,6 +11,7 @@
   <script src="/app.js" defer></script>
   <script src="/lyric-editor.js" defer></script>
   <script src="/lyrics-lookup.js" defer></script>
+  <script src="/song-details.js" defer></script>
 </head>
 <body>
   <header class="topbar" id="topbar" hidden>
@@ -87,47 +88,21 @@
       <div class="editor-heading">
         <button id="editor-back" class="subtle" type="button">Back</button>
         <h1 id="setup-title" tabindex="-1">Lyric Editor</h1>
-        <button id="editor-open-details" class="secondary" type="button" hidden>Song details</button>
+        <button id="editor-open-details" class="subtle" type="button" hidden>Song details</button>
       </div>
       <form id="files">
         <input id="song" type="file" accept=".mp3,audio/mpeg" aria-label="Choose MP3" hidden>
         <section id="editor-start" class="editor-start" aria-labelledby="editor-start-title">
-          <h2 id="editor-start-title">What would you like to do?</h2>
-          <button id="editor-local" class="secondary" type="button">Open an MP3</button>
-          <button id="editor-find" class="secondary" type="button">Find a song on YouTube</button>
-          <button id="editor-existing" class="secondary" type="button">Edit a saved song</button>
-          <button id="editor-resume" class="secondary" type="button" hidden>Resume draft</button>
+          <h2 id="editor-start-title">Open a song</h2>
+          <div class="editor-choice-list">
+            <button id="editor-resume" class="editor-choice" type="button" hidden><span><strong>Resume draft</strong><small id="editor-draft-name"></small></span></button>
+            <button id="editor-local" class="editor-choice" type="button"><span><strong>Open an MP3</strong><small>Start fresh or add lyrics to a local track</small></span></button>
+            <button id="editor-existing" class="editor-choice" type="button"><span><strong>Edit a saved song</strong><small>Open lyrics from your library</small></span></button>
+          </div>
         </section>
         <section id="editor-saved" aria-labelledby="editor-saved-title" hidden>
           <h2 id="editor-saved-title">Edit a saved song</h2>
           <ul id="editor-saved-songs" aria-label="Saved songs"></ul>
-        </section>
-        <section id="editor-youtube" aria-labelledby="editor-youtube-title" hidden>
-          <h2 id="editor-youtube-title">Find a song on YouTube</h2>
-          <div class="youtube-search">
-            <label>Song or artist <input id="youtube-query" type="search" maxlength="160" placeholder="Search by song or artist" dir="auto"></label>
-            <label>Caption language <input id="youtube-language" type="text" maxlength="20" value="en" placeholder="e.g. en or fa" aria-describedby="youtube-caption-help" spellcheck="false"></label>
-            <button id="youtube-search" class="secondary" type="button">Search YouTube</button>
-          </div>
-          <p id="youtube-caption-help">Use a language code like en or fa, or leave it blank for audio only.</p>
-          <details id="youtube-session">
-            <summary>Use a signed-in YouTube session</summary>
-            <p id="youtube-session-help">Choose a browser signed in to YouTube. yt-dlp uses that session for this import. You can also choose a cookies.txt file.</p>
-            <div class="youtube-session-actions">
-              <select id="youtube-browser" aria-label="Browser signed in to YouTube" aria-describedby="youtube-session-help">
-                <option value="">Choose browser</option>
-                <option value="firefox">Firefox</option>
-                <option value="chrome">Chrome</option>
-                <option value="edge">Microsoft Edge</option>
-              </select>
-              <label class="file-control"><input id="youtube-cookies" type="file" accept=".txt,text/plain" aria-label="Choose YouTube cookies.txt" aria-describedby="youtube-session-help"><span>Choose cookies.txt</span></label>
-              <span id="youtube-session-status" class="source-status" role="status"></span>
-              <button id="youtube-remove-session" class="subtle" type="button" hidden>Remove session</button>
-              <button id="youtube-retry" class="primary" type="button" hidden>Retry import</button>
-            </div>
-          </details>
-          <p id="youtube-status" class="source-status" role="status"></p>
-          <ul id="youtube-results" aria-label="YouTube search results"></ul>
         </section>
         <div id="editor-workspace" hidden>
         <section class="editor-player" aria-labelledby="editor-player-title">
@@ -136,9 +111,9 @@
             <h2 id="editor-player-title">Audio timeline</h2>
             <output id="editor-position" aria-label="Playback position">0:00.000 / —</output>
             <div class="editor-transport-controls" role="group" aria-label="Playback controls">
-              <button type="button" id="editor-rewind" class="secondary" aria-label="Back 5 seconds" disabled>−5s</button>
+              <button type="button" id="editor-rewind" class="subtle" aria-label="Back 5 seconds" aria-keyshortcuts="ArrowLeft" disabled>−5s</button>
               <button type="button" id="editor-play" class="play-button" aria-label="Play song" disabled><span class="play-icon" aria-hidden="true"></span></button>
-              <button type="button" id="editor-forward" class="secondary" aria-label="Forward 5 seconds" disabled>+5s</button>
+              <button type="button" id="editor-forward" class="subtle" aria-label="Forward 5 seconds" aria-keyshortcuts="ArrowRight" disabled>+5s</button>
               <label class="editor-speed">Speed
                 <select id="editor-speed" aria-label="Playback speed" disabled>
                   <option value=".65">0.65×</option><option value=".8">0.8×</option><option value="1" selected>1×</option>
@@ -163,28 +138,27 @@
             <div class="editor-sync-heading">
               <label for="editor-lyrics">Lyrics <span id="editor-language-summary"></span></label>
               <div class="editor-lyric-actions">
-                <button id="editor-find-lyrics" class="secondary" type="button">Find lyrics</button>
-                <label class="file-control"><input id="lrc" type="file" accept=".lrc,.txt" aria-label="Choose LRC or text file"><span>Import lyrics</span></label>
+                <button id="editor-find-lyrics" class="subtle" type="button">Find lyrics</button>
+                <label class="file-control editor-import"><input id="lrc" type="file" accept=".lrc,.txt" aria-label="Choose LRC or text file"><span>Import lyrics</span></label>
               </div>
             </div>
-            <p id="editor-help">Paste one lyric per line. Use Shift+Space to type a space.</p>
+            <p id="editor-help">Paste one lyric per line. Shift+Space types a space.</p>
             <textarea id="editor-lyrics" rows="9" spellcheck="false" aria-describedby="editor-help" placeholder="Paste your lyrics here"></textarea>
-            <button id="youtube-use-captions" class="subtle" type="button" hidden>Use downloaded captions</button>
           </div>
           <div class="editor-sync">
             <div class="editor-sync-heading">
               <h2>Sync lines</h2>
               <span id="editor-line-count" role="status"></span>
             </div>
-            <p id="editor-sync-help">Space to play or pause. Ctrl+Enter to sync.</p>
+            <p id="editor-sync-help"><kbd>V</kbd> Sync and advance <span aria-hidden="true">·</span> <kbd>←</kbd> <kbd>→</kbd> Seek</p>
             <ol id="editor-lines" tabindex="-1" aria-label="Lyric lines to sync"></ol>
             <div id="editor-line-menu" popover aria-label="Lyric line actions" role="group">
               <button id="editor-remove-time" class="subtle" type="button">Remove time</button>
               <button id="editor-delete-line" class="subtle" type="button">Delete line</button>
             </div>
             <div class="editor-sync-actions" role="group" aria-label="Line timing">
-              <button id="stamp-line" class="primary" type="button" aria-keyshortcuts="Control+Enter" disabled>Set time &amp; next</button>
-              <button id="editor-jump" class="secondary" type="button" disabled>Go to time</button>
+              <button id="stamp-line" class="primary" type="button" aria-keyshortcuts="V Control+Enter" disabled>Set time &amp; next</button>
+              <button id="editor-jump" class="subtle" type="button" disabled>Go to time</button>
               <button id="editor-earlier" class="subtle" type="button" aria-label="Move line 100 milliseconds earlier" disabled>−0.1s</button>
               <button id="editor-later" class="subtle" type="button" aria-label="Move line 100 milliseconds later" disabled>+0.1s</button>
             </div>
@@ -202,6 +176,11 @@
           <label>Song name <input id="song-name" type="text" maxlength="200" dir="auto"></label>
           <label>Artist name <input id="artist-name" type="text" maxlength="200" dir="auto" placeholder="Unknown artist"></label>
         </div>
+        <div class="song-details-lookup">
+          <button id="find-song-details" class="subtle" type="button">Find song details</button>
+          <p id="song-details-status" class="source-status" role="status"></p>
+        </div>
+        <ul id="song-details-results" aria-label="Song details search results"></ul>
         <div class="track-fields">
           <label>Lyric languages <input id="editor-languages" type="text" maxlength="160" placeholder="en, fa" aria-describedby="editor-language-help" spellcheck="false"></label>
         </div>

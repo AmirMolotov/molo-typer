@@ -22,19 +22,15 @@ The library stores your audio, lyrics, and optional cover art in the app’s loc
 
 Open **Library** from the main menu or Song select to see your songs, artists, and dates added. Songs saved before date tracking show **Unknown**.
 
-Open **Lyric Editor** and choose a local MP3, a YouTube result, or a saved song. The editing workspace keeps the waveform, lyrics, and timing controls on one screen. Hover over the waveform and scroll to zoom. Shift+scroll pans the zoomed timeline, and **Fit** shows the whole song again. Click a timed line to seek directly to it.
+Open **Lyric Editor** and choose a local MP3 or a saved song. The editing workspace keeps the waveform, lyrics, and timing controls on one screen. Hover over the waveform and scroll to zoom. Shift+scroll pans the zoomed timeline, and **Fit** shows the whole song again. Click a timed line to seek directly to it.
 
-Paste the whole song or import an LRC or plain-text file. Press **Space** to play or pause in the workspace, **Shift+Space** to type a space in the lyrics box, and **Ctrl+Enter** to set the current line’s time and advance. Use **−0.1s** and **+0.1s** to fine-tune a timestamp. **Save & export LRC** saves the lyrics to the library and writes an `.lrc` file to a location you choose.
+Paste the whole song or import an LRC or plain-text file. Press **Space** to play or pause in the workspace and **Shift+Space** to type a space in the lyrics box. Outside the text box, press **V** to set the current line’s time and advance, or tap **Left** and **Right** to seek by five seconds. Holding an arrow jumps progressively farther. Use **Ctrl+Enter** to sync while typing, and **−0.1s** and **+0.1s** to fine-tune a timestamp. **Save & export LRC** saves the lyrics to the library and writes an `.lrc` file to a location you choose.
 
 During playback, the current timed line is highlighted and centered in **Sync lines**. Right-click a line to choose **Remove time** or **Delete line**. Press **Ctrl+Z** immediately after either action to undo it.
 
 After opening a local MP3, choose **Find lyrics** to search [LRCLIB](https://lrclib.net/docs) by title and artist. Pick the version that matches your recording. Timed results load into the sync list and plain results can be timed in the editor.
 
-Use **Song details** to label lyrics in one or more languages (for example, `en, fa`). The labels appear in the library and carry over in song bundles. Lyrics loaded from YouTube captions are labeled automatically.
-
-Choose **Find a song on YouTube**, search by song or artist, then choose **Import** beside a result. This requires [yt-dlp](https://github.com/yt-dlp/yt-dlp#installation), `ffmpeg`, and `ffprobe` on PATH. Available captions for the selected language can be converted to LRC. Leave the language blank for MP3 only.
-
-If YouTube asks you to sign in, select a browser where you’re already signed in and click **Retry import**. yt-dlp reads the selected browser session on demand. You can also choose a YouTube `cookies.txt` file manually. See [yt-dlp’s browser and file sign-in options](https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp).
+In **Song details**, select **Find song details** to search [MusicBrainz](https://musicbrainz.org/) using the title and optional artist. Pick a recording to add its title, artist, and available [Cover Art Archive](https://coverartarchive.org/) image. You can also label lyrics in one or more languages (for example, `en, fa`). Language labels appear in the library and carry over in song bundles.
 
 Select one or more songs and choose **Export**. Pick a name and folder for the `.molobundle` file, then select **Save**. Choose **Import bundles** to add songs from one or more of those files. A bundle includes the MP3, timed lyrics, optional cover art, song details, and any known date added. Imports add copies to your library and retain the addition date from the bundle when available.
 

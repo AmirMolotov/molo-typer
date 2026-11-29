@@ -58,22 +58,22 @@ const addedDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
 let nextRequest = 0;
 const requests = new Map();
-window.receive = ({ id, result, error, code }) => {
+window.receive = ({ id, result, error }) => {
   const request = requests.get(id);
   if (!request) return;
   requests.delete(id);
   clearTimeout(request.timeout);
-  if (error) request.reject(Object.assign(new Error(error), { code }));
+  if (error) request.reject(new Error(error));
   else request.resolve(result);
 };
 
-function host(action, fields, timeoutMs = 8000) {
+function host(action, fields) {
   return new Promise((resolve, reject) => {
     const id = ++nextRequest;
     const timeout = setTimeout(() => {
       requests.delete(id);
       reject(new Error("The request took too long to respond. Try again."));
-    }, timeoutMs);
+    }, 8000);
     requests.set(id, { resolve, reject, timeout });
     window.ipc.postMessage(JSON.stringify({ id, action, ...fields }));
   });
@@ -176,7 +176,7 @@ function setCover(file) {
   const preview = byId("cover-preview");
   preview.replaceChildren(...(file ? [coverImage(file)] : []));
   const name = byId("cover-name");
-  name.textContent = file?.name ?? "PNG, JPEG, WebP or GIF";
+  name.textContent = file?.name ?? (file ? "Saved cover" : "PNG, JPEG, WebP or GIF");
   name.title = file?.name ?? "";
   removeCover.hidden = !file;
 }
@@ -562,11 +562,10 @@ async function typed() {
 
 function updateSetup() {
   save.disabled = saveLrc.disabled = busy || !(editingSong || audioFile) ||
-    !editorLyrics.value.trim() || (!editingSong && !songName.value.trim());
+    !editorLyrics.value.trim() || !songName.value.trim();
   stampLine.disabled = busy || !Number.isFinite(editorAudio.duration);
   editorBack.disabled = editorLyrics.disabled = busy;
   editorLanguages.disabled = byId("editor-open-details").disabled = busy;
-  byId("editor-track-fields").hidden = byId("editor-cover-source").hidden = Boolean(editingSong);
   difficultyField.disabled = busy;
   song.disabled = lrc.disabled = cover.disabled = removeCover.disabled = songName.disabled = artistName.disabled = busy;
   byId("change").disabled = byId("library-add").disabled = byId("open-manager").disabled = busy;
@@ -1190,12 +1189,13 @@ function songLyricLanguages(entry) {
 }
 
 function showEditorStage(stage) {
-  const stages = ["start", "saved", "youtube", "workspace"];
+  const stages = ["start", "saved", "workspace"];
   const setup = byId("setup");
   setup.dataset.stage = stage;
   for (const id of stages) byId(`editor-${id}`).hidden = id !== stage;
   byId("editor-open-details").hidden = stage !== "workspace";
   byId("editor-resume").hidden = !(audioFile || editingSong);
+  byId("editor-draft-name").textContent = editingSong?.title ?? songName.value;
   editorBack.textContent = stage === "start" ? "Back" : "Editor start";
   byId("setup-title").focus({ preventScroll: true });
 }
@@ -1209,6 +1209,11 @@ function openEditor(from, entry) {
   showPage("setup");
   if (entry) {
     editingSong = entry;
+    if (switching) {
+      songName.value = entry.title;
+      artistName.value = entry.artist === "Unknown artist" ? "" : entry.artist;
+      setCover(entry.cover);
+    }
     showEditorStage("workspace");
   } else showEditorStage("start");
   updateSetup();
@@ -1223,7 +1228,8 @@ function openEditor(from, entry) {
 
 function saveSong(exportLrc) {
   if (save.disabled) return;
-  const title = editingSong?.title ?? songName.value.trim();
+  const title = songName.value.trim();
+  const artist = artistName.value.trim() || "Unknown artist";
   const requested = editorLanguages.value.split(",").map((value) => value.trim()).filter(Boolean);
   const lyricLanguages = normalizeLyricLanguages(requested);
   if (requested.length > 12 || requested.some((value) => !normalizeLyricLanguages([value]).length)) {
@@ -1259,7 +1265,7 @@ function saveSong(exportLrc) {
       lyricLanguages,
       cover: coverFile,
       title,
-      artist: artistName.value.trim() || "Unknown artist",
+      artist,
       bpm: await analyzeTempo(buffer),
       addedAt: Date.now()
     };
@@ -1276,7 +1282,7 @@ function saveSong(exportLrc) {
         if (entry) return store.add(entry);
         const request = store.get(songId);
         request.onsuccess = () => {
-          if (request.result) store.put({ ...request.result, lyrics, lyricLanguages });
+          if (request.result) store.put({ ...request.result, title, artist, cover: coverFile, lyrics, lyricLanguages });
           else store.transaction.abort();
         };
         return request;
@@ -1458,23 +1464,21 @@ editorBack.addEventListener("click", () => {
   }
 });
 byId("editor-local").addEventListener("click", () => song.click());
-byId("editor-find").addEventListener("click", () => {
-  if (audioFile || editingSong) {
-    if (editorDirty && !window.confirm("Discard your unsaved changes and find a new song?")) return;
-    resetEditor();
-  }
-  showEditorStage("youtube");
-  byId("youtube-query").focus();
-});
 byId("editor-existing").addEventListener("click", () => {
   const list = byId("editor-saved-songs");
   list.replaceChildren(...savedSongs.map((entry) => {
     const item = document.createElement("li");
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "secondary";
+    button.className = "editor-choice";
     button.dir = "auto";
-    button.textContent = `${entry.title} · ${entry.artist}`;
+    const details = document.createElement("span");
+    const title = document.createElement("strong");
+    title.textContent = entry.title;
+    const artist = document.createElement("small");
+    artist.textContent = entry.artist;
+    details.append(title, artist);
+    button.append(details);
     button.addEventListener("click", () => openEditor(editorReturn, entry));
     item.append(button);
     return item;

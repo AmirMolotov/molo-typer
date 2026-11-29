@@ -90,8 +90,8 @@
   }
 
   open.addEventListener("click", () => {
-    track.value = editingSong?.title ?? songName.value;
-    artist.value = editingSong?.artist === "Unknown artist" ? "" : editingSong?.artist ?? artistName.value;
+    track.value = songName.value;
+    artist.value = artistName.value;
     report("");
     results.replaceChildren();
     dialog.showModal();

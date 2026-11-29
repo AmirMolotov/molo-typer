@@ -183,38 +183,33 @@ main:has(#setup:not([hidden])) { min-height: 0; padding-block: 10px 12px; }
 #editor-open-details { margin-inline-start: auto; min-height: 34px; }
 #files { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; gap: 6px; }
 #source-status:empty { display: none; }
-.editor-start { display: grid; align-content: start; gap: 8px; max-width: 360px; }
-.editor-start button { text-align: start; }
-.editor-start h2, #editor-saved h2, #editor-youtube h2 { font-size: 1.08rem; margin: 0 0 4px; }
-#editor-youtube, #editor-saved { min-height: 0; overflow: auto; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
-#editor-saved-songs { list-style: none; padding: 0; }
-#editor-saved-songs li + li { margin-top: 6px; }
-#editor-saved-songs button { width: 100%; white-space: normal; text-align: start; }
+.editor-start, #editor-saved { min-height: 0; padding: clamp(12px, 4vw, 32px) 0; overflow: auto; }
+.editor-start h2, #editor-saved h2 { margin: 0 0 10px; font: 700 1.9rem/1.1 Barlow, sans-serif; }
+.editor-choice-list, #editor-saved-songs { max-width: 540px; list-style: none; padding: 0; margin: 0; }
+.editor-choice {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  width: 100%; min-height: 62px; padding: 10px 12px 10px 0; margin: 0;
+  border: 0; border-radius: 0; background: transparent; color: var(--ink); text-align: start;
+}
+.editor-choice:not([hidden]) + .editor-choice, #editor-saved-songs li + li { border-top: 1px solid var(--line); }
+.editor-choice span { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.editor-choice strong { font-size: 1.08rem; }
+.editor-choice small { color: var(--muted); font-size: .82rem; }
+.editor-choice::after {
+  content: ""; width: 8px; height: 8px; border-block-end: 2px solid var(--accent);
+  border-inline-end: 2px solid var(--accent); transform: rotate(-45deg);
+}
+.editor-choice:dir(rtl)::after { transform: rotate(45deg); }
+.editor-choice:hover strong { color: var(--accent); }
+.editor-choice:focus-visible { outline-offset: -2px; }
 #editor-workspace { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; gap: 8px; }
-#editor-youtube summary { cursor: pointer; width: fit-content; color: var(--accent); font-size: .85rem; font-weight: 650; }
-#editor-youtube summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-.youtube-search { display: grid; grid-template-columns: minmax(0, 1fr) 10rem auto; align-items: end; gap: 10px; margin-top: 12px; }
-.youtube-search label { display: grid; min-width: 0; gap: 5px; color: var(--muted); font-size: .8rem; }
-.youtube-search input, .youtube-session-actions select, .editor-speed select {
+.editor-speed select {
   width: 100%; min-height: 36px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px;
   background: var(--input); color: var(--ink); font: inherit;
 }
-.youtube-search :focus-visible, .editor-speed select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-#youtube-caption-help, #youtube-status { margin-top: 8px; }
-#youtube-caption-help { color: var(--muted); font-size: .8rem; }
-#youtube-session { margin-top: 9px; }
-#youtube-session-help { margin-top: 6px; color: var(--muted); font-size: .8rem; }
-.youtube-session-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.youtube-session-actions select { width: auto; }
-.youtube-session-actions .primary { min-height: 34px; }
-#youtube-status:empty, #youtube-results:empty, #editor-sync-status:empty { display: none; }
+.editor-speed select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+#editor-sync-status:empty { display: none; }
 #editor-sync-status { margin-top: 6px; }
-#youtube-use-captions { min-height: 34px; margin-top: 8px; }
-#youtube-results { list-style: none; padding: 0; margin: 10px 0 0; }
-#youtube-results li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); }
-#youtube-results li div { display: grid; gap: 3px; overflow-wrap: anywhere; font-size: .86rem; }
-#youtube-results li span { color: var(--muted); font-size: .8rem; }
-#youtube-results li button { min-height: 34px; }
 .editor-player {
   padding: 8px 12px; border: 1px solid #50415f; border-radius: 12px;
   background: #241d2f; color: var(--ink);
@@ -226,7 +221,7 @@ main:has(#setup:not([hidden])) { min-height: 0; padding-block: 10px 12px; }
 .editor-transport h2 { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #editor-position { margin-inline-start: auto; color: var(--muted); font: .82rem Consolas, monospace; }
 .editor-transport-controls { margin-inline-start: 6px; }
-.editor-transport-controls .secondary { min-height: 32px; padding-inline: 9px; }
+.editor-transport-controls :is(.secondary, .subtle) { min-height: 32px; padding-inline: 9px; }
 .editor-transport-controls .play-button { width: 35px; height: 35px; }
 .editor-speed { font-size: .8rem; color: var(--muted); }
 .editor-speed select { width: auto; min-height: 32px; border-color: #51465e; }
@@ -242,7 +237,8 @@ main:has(#setup:not([hidden])) { min-height: 0; padding-block: 10px 12px; }
 .editor-sync-heading { display: flex; align-items: center; justify-content: space-between; min-height: 30px; gap: 8px; }
 .editor-sync-heading .file-control { font-size: .78rem; }
 .editor-lyric-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: end; gap: 6px; }
-.editor-lyric-actions .secondary { min-height: 34px; }
+.editor-lyric-actions .subtle { min-height: 34px; }
+.editor-lyric-actions .editor-import { border-color: transparent; color: var(--accent); }
 #editor-language-summary { color: var(--muted); font-size: .8rem; font-weight: 400; overflow-wrap: anywhere; }
 #editor-help, #editor-sync-help, #editor-line-count { color: var(--muted); font-size: .8rem; }
 #editor-help, #editor-sync-help { margin: 5px 0 9px; }
@@ -287,12 +283,14 @@ main:has(#setup:not([hidden])) { min-height: 0; padding-block: 10px 12px; }
 .editor-sync-actions :is(.primary, .secondary, .subtle) { min-height: 34px; padding-inline: 8px; }
 .editor-actions { justify-content: end; margin-inline-start: auto; }
 #lyrics-lookup-status { margin-top: 10px; }
-#lyrics-lookup-status:empty, #lyrics-lookup-results:empty { display: none; }
-#lyrics-lookup-results { list-style: none; margin: 10px 0 0; padding: 0; }
-#lyrics-lookup-results li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
-#lyrics-lookup-results li div { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; font-size: .86rem; }
-#lyrics-lookup-results li span { color: var(--muted); font-size: .8rem; }
-#lyrics-lookup-results li button { min-height: 34px; }
+.song-details-lookup { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+#find-song-details { color: var(--accent); }
+#lyrics-lookup-status:empty, #song-details-status:empty, :is(#lyrics-lookup-results, #song-details-results):empty { display: none; }
+:is(#lyrics-lookup-results, #song-details-results) { list-style: none; margin: 10px 0 0; padding: 0; }
+:is(#lyrics-lookup-results, #song-details-results) li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+:is(#lyrics-lookup-results, #song-details-results) li div { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; font-size: .86rem; }
+:is(#lyrics-lookup-results, #song-details-results) li span { color: var(--muted); font-size: .8rem; }
+:is(#lyrics-lookup-results, #song-details-results) li button { min-height: 34px; }
 .editor-pane-buttons { display: none; }
 #editor-language-help { margin-top: 8px; font-size: .8rem; color: var(--muted); }
 #listen-languages:empty { display: none; }
@@ -519,8 +517,6 @@ kbd { border: 1px solid #554961; border-radius: 4px; padding: 1px 4px 2px; font:
 }
 
 @media (max-width: 490px) {
-  .youtube-search { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .youtube-search button { grid-column: 1 / -1; justify-self: start; }
   .editor-transport-controls { width: 100%; margin-inline-start: 0; }
   .editor-sync-actions { gap: 4px; }
   .editor-heading h1 { font-size: 1.4rem; }

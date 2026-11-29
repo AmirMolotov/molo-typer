@@ -17,16 +17,6 @@
   const earlier = byId("editor-earlier");
   const later = byId("editor-later");
   const syncStatus = byId("editor-sync-status");
-  const query = byId("youtube-query");
-  const language = byId("youtube-language");
-  const search = byId("youtube-search");
-  const useCaptions = byId("youtube-use-captions");
-  const searchResults = byId("youtube-results");
-  const sessionDetails = byId("youtube-session");
-  const cookies = byId("youtube-cookies");
-  const browserSession = byId("youtube-browser");
-  const removeSession = byId("youtube-remove-session");
-  const retry = byId("youtube-retry");
   const timestamp = /^\[(\d+):(\d+)(?:\.(\d*))?\]/;
   const timestampPrefix = /^(?:\[\d+:\d+(?:\.\d*)?\])+/;
   let rows = [];
@@ -41,24 +31,15 @@
   let peaks = [];
   let waveformRevision = 0;
   let frame = 0;
-  let downloadedLyrics;
-  let downloadedCaptionLanguage;
   let selectFirstAfterPaste = false;
-  let searching = false;
-  let videoToRetry;
   let zoom = 1;
   let viewStart = 0;
   let rulerStart;
   let rulerEnd;
+  let arrowHold;
 
   function timeLabel(milliseconds) {
     return `${clock(milliseconds / 1000)}.${String(milliseconds % 1000).padStart(3, "0")}`;
-  }
-
-  function youtubeStatus(message, error = false) {
-    const status = byId("youtube-status");
-    status.textContent = message;
-    status.classList.toggle("error", error);
   }
 
   function activeLine() {
@@ -265,6 +246,18 @@
     renderTransport();
   }
 
+  function seekWithArrow(event) {
+    const now = performance.now();
+    if (!event.repeat || arrowHold?.key !== event.key) {
+      arrowHold = { key: event.key, start: now, lastStep: -Infinity };
+    }
+    if (now - arrowHold.lastStep < 200) return;
+    const held = now - arrowHold.start;
+    const seconds = held >= 1300 ? 20 : held >= 650 ? 10 : 5;
+    arrowHold.lastStep = now;
+    seekTo(audio.currentTime + (event.key === "ArrowLeft" ? -seconds : seconds));
+  }
+
   function setWaveWindow(start, nextZoom) {
     if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
     zoom = nextZoom;
@@ -363,14 +356,9 @@
     peaks = [];
     zoom = 1;
     viewStart = 0;
-    downloadedLyrics = undefined;
-    downloadedCaptionLanguage = undefined;
-    videoToRetry = undefined;
-    useCaptions.hidden = true;
     syncStatus.textContent = "";
     undoEdit = undefined;
     queue.style.removeProperty("--follow-inset");
-    youtubeStatus("");
     waveStatus.textContent = file ? "Reading waveform…" : "Load a song to see its waveform.";
     waveStatus.hidden = false;
     renderTransport();
@@ -464,8 +452,9 @@
     selectFirstAfterPaste = false;
   });
   editorLyrics.addEventListener("selectionchange", () => renderSelection(true));
-  byId("setup").addEventListener("keydown", (event) => {
-    if (byId("editor-workspace").hidden || event.isComposing || event.target.closest("dialog, #editor-line-menu")) return;
+  document.addEventListener("keydown", (event) => {
+    if (byId("setup").hidden || byId("editor-workspace").hidden || event.isComposing ||
+        event.target.closest?.("dialog, #editor-line-menu") || event.defaultPrevented) return;
     if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "z" &&
         undoEdit?.after === editorLyrics.value) {
       event.preventDefault();
@@ -477,168 +466,30 @@
       updateSetup();
       return;
     }
-    if (event.key === " " && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+    const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+    const editingText = event.target !== seek && event.target.closest?.("input, textarea, select, [contenteditable]");
+    if (event.key === " " && plain) {
       event.preventDefault();
       if (!event.repeat) togglePlayback();
-    } else if (event.ctrlKey && event.key === "Enter") {
+    } else if ((event.ctrlKey && event.key === "Enter") || (plain && !editingText && event.key === "v")) {
       event.preventDefault();
-      setAtPlayhead();
+      if (!event.repeat) setAtPlayhead();
+    } else if (plain && !editingText && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+      event.preventDefault();
+      seekWithArrow(event);
     }
   });
+  window.addEventListener("keyup", (event) => {
+    if (arrowHold?.key === event.key) arrowHold = undefined;
+  });
+  window.addEventListener("blur", () => { arrowHold = undefined; });
   new ResizeObserver(drawTimeline).observe(wave);
   new ResizeObserver(() => renderPlayingLine(true)).observe(queue);
 
-  function loadCaptions() {
-    editorLyrics.value = loadedLyrics = downloadedLyrics;
-    editorLanguages.value = normalizeLyricLanguages([downloadedCaptionLanguage]).join(", ");
-    downloadedLyrics = undefined;
-    useCaptions.hidden = true;
-    editorDirty = true;
-    sourceStatus("Captions loaded. Review their timing and text before saving.");
-    updateSetup();
-    selectRow(0);
-  }
-
-  async function importVideo(video) {
-    if (busy) return;
-    const browser = browserSession.value || undefined;
-    const sessionFile = browser ? undefined : cookies.files[0];
-    let needsSession = false;
-    videoToRetry = undefined;
-    await runSetup("Downloading MP3 and checking for captions…", async () => {
-      const captionLanguage = language.value.trim();
-      if (sessionFile && sessionFile.size > 512 * 1024) throw new Error("Choose a cookies.txt file up to 512 KB.");
-      const session = sessionFile ? await sessionFile.text() : undefined;
-      let track;
-      try {
-        track = await host("youtube_download", { video_id: video.id, language: captionLanguage, session, browser }, 165000);
-      } catch (error) {
-        if (error.code === "youtube_sign_in") {
-          needsSession = true;
-          sessionDetails.open = true;
-          throw new Error(sessionFile || browser ?
-            "YouTube still requires sign-in. Retry with a signed-in browser or open a local MP3 and use Find lyrics." :
-            "YouTube requires sign-in. Select a signed-in browser and retry, or open a local MP3 and use Find lyrics.");
-        }
-        throw error;
-      }
-      const response = await fetch(track.audioPath);
-      if (!response.ok) throw new Error("Couldn’t load the downloaded audio. Try importing it again.");
-      const name = `${video.title.slice(0, 196)}.mp3`;
-      const file = new File([await response.blob()], name, { type: "audio/mpeg" });
-      audioFile = file;
-      editorDirty = true;
-      setEditorAudio(file);
-      songName.value = video.title.slice(0, 200);
-      artistName.value = (video.channel ?? "").slice(0, 200);
-      songName.dataset.autofill = artistName.dataset.autofill = "";
-      downloadedLyrics = track.lyrics;
-      downloadedCaptionLanguage = captionLanguage;
-      showEditorStage("workspace");
-      if (downloadedLyrics && !editorLyrics.value.trim()) {
-        loadCaptions();
-      } else {
-        useCaptions.hidden = !downloadedLyrics;
-        const message = downloadedLyrics ? "Captions are available for this video." : track.captionWarning ?
-          "Captions couldn’t be downloaded." : captionLanguage ? "No captions found in that language." : "";
-        sourceStatus(`Audio imported. ${message}`.trim());
-      }
-    }, (message, error) => {
-      if (error) {
-        videoToRetry = video;
-      }
-      youtubeStatus(message, error);
-    });
-    if (needsSession) browserSession.focus();
-  }
-
-  cookies.addEventListener("change", () => {
-    if (cookies.files.length) browserSession.value = "";
-    updateYoutubeControls();
-  });
-  browserSession.addEventListener("change", () => {
-    if (browserSession.value) cookies.value = "";
-    updateYoutubeControls();
-  });
-  sessionDetails.addEventListener("toggle", updateYoutubeControls);
-  removeSession.addEventListener("click", () => {
-    cookies.value = "";
-    browserSession.value = "";
-    updateYoutubeControls();
-    cookies.focus();
-  });
-  retry.addEventListener("click", () => {
-    if (videoToRetry) importVideo(videoToRetry);
-  });
-
-  useCaptions.addEventListener("click", () => {
-    if (!editorLyrics.value.trim() || window.confirm("Replace the lyrics in the editor with the downloaded captions?")) loadCaptions();
-  });
-  function updateYoutubeControls() {
-    search.disabled = query.disabled = busy || searching;
-    language.disabled = useCaptions.disabled = busy;
-    const hasSession = Boolean(browserSession.value || cookies.files.length);
-    browserSession.disabled = cookies.disabled = removeSession.disabled = busy;
-    removeSession.hidden = !hasSession;
-    retry.hidden = !videoToRetry || !sessionDetails.open;
-    retry.disabled = busy || searching || !hasSession;
-    byId("youtube-session-status").textContent = cookies.files.length ? "Session file selected" : "";
-    for (const button of searchResults.querySelectorAll("button")) button.disabled = busy || searching;
-  }
-
-  search.addEventListener("click", async () => {
-    if (!query.value.trim()) {
-      youtubeStatus("Enter a song or artist to search.", true);
-      query.focus();
-      return;
-    }
-    searching = true;
-    videoToRetry = undefined;
-    updateYoutubeControls();
-    youtubeStatus("Searching YouTube…");
-    try {
-      searchResults.replaceChildren();
-      const results = await host("youtube_search", { query: query.value.trim() }, 35000);
-      for (const video of results) {
-        const row = document.createElement("li");
-        const details = document.createElement("div");
-        const title = document.createElement("strong");
-        const caption = document.createElement("span");
-        details.dir = "auto";
-        title.textContent = video.title;
-        caption.textContent = [video.channel, video.duration && clock(video.duration)].filter(Boolean).join(" · ");
-        details.append(title, caption);
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "secondary";
-        button.textContent = "Import";
-        button.setAttribute("aria-label", `Import ${video.title}`);
-        button.addEventListener("click", () => importVideo(video));
-        row.append(details, button);
-        searchResults.append(row);
-      }
-      youtubeStatus(results.length ? "" : "No results. Try another song or artist.");
-    } catch (error) {
-      youtubeStatus(error.message, true);
-    } finally {
-      searching = false;
-      updateYoutubeControls();
-    }
-  });
-  query.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.isComposing) {
-      event.preventDefault();
-      search.click();
-    }
-  });
-  language.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") event.preventDefault();
-  });
   document.addEventListener("editorstatechange", () => {
     const languages = lyricLanguageLabel(editorLanguages.value.split(","));
     byId("editor-language-summary").textContent = languages ? `· ${languages}` : "";
-    byId("editor-player-title").textContent = editingSong?.title || songName.value.trim() || "Audio timeline";
-    updateYoutubeControls();
+    byId("editor-player-title").textContent = songName.value.trim() || "Audio timeline";
     updateRows();
   });
   updateRows();
