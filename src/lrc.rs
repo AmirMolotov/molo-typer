@@ -9,16 +9,36 @@ pub struct Chunk {
 }
 
 pub fn parse(input: &str) -> Vec<Chunk> {
+    parse_lines(input, false).unwrap_or_default()
+}
+
+pub fn parse_editor(input: &str) -> Result<Vec<Chunk>, String> {
+    parse_lines(input, true)
+}
+
+fn parse_lines(input: &str, validate: bool) -> Result<Vec<Chunk>, String> {
     let mut timestamps = BTreeMap::<i64, Vec<&str>>::new();
     let mut offset = 0_i64;
 
-    for line in input.trim_start_matches('\u{feff}').lines() {
+    for (index, line) in input.trim_start_matches('\u{feff}').lines().enumerate() {
         let mut line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
         if let Some(value) = line
             .strip_prefix("[offset:")
             .and_then(|value| value.strip_suffix(']'))
         {
-            offset = value.trim().parse().unwrap_or(offset);
+            match value.trim().parse() {
+                Ok(value) => offset = value,
+                Err(_) if validate => {
+                    return Err(format!(
+                        "Line {} needs an offset in whole milliseconds.",
+                        index + 1
+                    ));
+                }
+                Err(_) => (),
+            }
             continue;
         }
 
@@ -30,6 +50,12 @@ pub fn parse(input: &str) -> Vec<Chunk> {
         }
 
         let lyric = line.trim();
+        if validate && starts.is_empty() && !metadata(lyric) {
+            return Err(format!(
+                "Line {} needs a timestamp such as [00:12.50].",
+                index + 1
+            ));
+        }
         for start in starts {
             let lines = timestamps.entry(start).or_default();
             if !lyric.is_empty() && !lines.contains(&lyric) {
@@ -60,7 +86,18 @@ pub fn parse(input: &str) -> Vec<Chunk> {
                 .join(" "),
         });
     }
-    chunks
+    Ok(chunks)
+}
+
+fn metadata(line: &str) -> bool {
+    line.strip_prefix('[')
+        .and_then(|rest| rest.strip_suffix(']'))
+        .and_then(|tag| tag.split_once(':'))
+        .is_some_and(|(key, value)| {
+            !key.is_empty()
+                && key.bytes().all(|byte| byte.is_ascii_alphabetic())
+                && !value.contains(']')
+        })
 }
 
 fn timestamp(tag: &str) -> Option<i64> {
@@ -98,6 +135,19 @@ fn timestamp(tag: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn editor_accepts_metadata_and_instrumental_cues_and_reports_untimed_lines() {
+        let lrc = "[ar:Demo]\n[offset:-100]\n[00:01.000]Café\n[00:02.000]";
+        assert_eq!(parse_editor(lrc).unwrap(), parse(lrc));
+        assert!(
+            parse_editor("[ar:Demo]\n[00:01]First line\nUntimed line")
+                .unwrap_err()
+                .contains("3")
+        );
+        assert!(parse_editor("[00:65]Bad time").is_err());
+        assert!(parse_editor("[offset:later]\n[00:01]First line").is_err());
+    }
 
     #[test]
     fn sorts_repeated_timestamps_and_ends_at_instrumental_cue() {

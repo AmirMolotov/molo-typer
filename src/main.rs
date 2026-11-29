@@ -24,8 +24,15 @@ use tao::{
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 enum Action {
-    Parse { text: String },
-    Check { expected: String, typed: String },
+    Parse {
+        text: String,
+        #[serde(default)]
+        validate: bool,
+    },
+    Check {
+        expected: String,
+        typed: String,
+    },
 }
 
 #[derive(Deserialize)]
@@ -53,7 +60,13 @@ fn accepts(vm: &mut Vm, expected: &str, typed: &str) -> Result<bool, Box<dyn Err
 
 fn respond(vm: &mut Vm, action: Action) -> Result<Value, Box<dyn Error>> {
     Ok(match action {
-        Action::Parse { text } => json!(lrc::parse(&text)),
+        Action::Parse { text, validate } => {
+            if validate {
+                json!(lrc::parse_editor(&text)?)
+            } else {
+                json!(lrc::parse(&text))
+            }
+        }
         Action::Check { expected, typed } => json!(accepts(vm, &expected, &typed)?),
     })
 }

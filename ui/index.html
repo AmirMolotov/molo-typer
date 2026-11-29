@@ -40,6 +40,7 @@
         <fieldset class="difficulty" id="difficulty" aria-describedby="difficulty-detail">
           <legend>Difficulty</legend>
           <div class="difficulty-options">
+            <label><input type="radio" name="difficulty" value="easy"><span>Easy</span></label>
             <label><input type="radio" name="difficulty" value="normal" checked><span>Normal</span></label>
             <label><input type="radio" name="difficulty" value="hard"><span>Hard</span></label>
           </div>
@@ -60,18 +61,20 @@
       <button id="manager-back" class="subtle" type="button">Back to main menu</button>
       <h1 id="manager-title" tabindex="-1">Library</h1>
       <div class="manager-tools">
+        <button id="manager-add" class="secondary" type="button">Add a song</button>
         <label class="file-control"><input id="import-bundles" type="file" accept=".molobundle" multiple aria-label="Import song bundles"><span>Import bundles</span></label>
         <button id="export-bundle" class="primary" type="button" disabled>Export selected</button>
         <button id="delete-songs" class="secondary" type="button" disabled>Delete selected</button>
       </div>
       <p id="manager-status" class="source-status" role="status"></p>
-      <p id="manager-empty" class="source-status" hidden>Import a bundle or add your first song from Song select.</p>
+      <p id="manager-empty" class="source-status" hidden>Import a bundle or add your first song.</p>
       <table id="manager-table" hidden>
         <thead>
           <tr>
             <th scope="col"><input id="select-all-songs" type="checkbox" aria-label="Select all songs"></th>
             <th scope="col">Song</th>
-            <th scope="col">Date added</th>
+            <th scope="col" class="manager-date">Date added</th>
+            <th scope="col">Actions</th>
           </tr>
         </thead>
         <tbody id="manager-songs"></tbody>
@@ -79,8 +82,9 @@
     </section>
 
     <section class="setup" id="setup" aria-labelledby="setup-title" hidden>
+      <button id="editor-back" class="subtle" type="button">Back</button>
       <h1 id="setup-title" tabindex="-1">Add a song</h1>
-      <p class="setup-intro">Choose an MP3 and its matching timed lyrics. Cover art is optional.</p>
+      <p class="setup-intro" id="setup-intro">Choose an MP3, then import an LRC or write and time the lyrics here.</p>
       <form id="files">
         <div class="source-grid">
           <div class="source">
@@ -90,15 +94,24 @@
           </div>
           <div class="source">
             <span class="source-icon lyric-icon" aria-hidden="true"></span>
-            <div class="source-info"><label for="lrc">Timed lyrics</label><span id="lrc-name">LRC lyrics</span></div>
-            <label class="file-control"><input id="lrc" type="file" accept=".lrc" aria-label="Choose LRC"><span>Choose LRC</span></label>
+            <div class="source-info"><label for="lrc">Import lyrics</label><span id="lrc-name">Optional LRC file</span></div>
+            <label class="file-control"><input id="lrc" type="file" accept=".lrc,.txt" aria-label="Choose LRC or text file"><span>Choose lyrics</span></label>
           </div>
         </div>
-        <div class="track-fields">
-          <label>Song name <input id="song-name" type="text" maxlength="200" dir="auto"></label>
-          <label>Artist name <input id="artist-name" type="text" maxlength="200" dir="auto"></label>
+        <div class="lyric-editor">
+          <audio id="editor-audio" controls preload="metadata" aria-label="Song preview" hidden></audio>
+          <div class="editor-tools">
+            <label for="editor-lyrics">Lyrics <span>(LRC)</span></label>
+            <button id="stamp-line" class="secondary" type="button" aria-keyshortcuts="Control+Enter" disabled>Stamp current line</button>
+          </div>
+          <p id="editor-help">Write one lyric per line. Put the cursor on a line and stamp it at the current playback time (Ctrl+Enter).</p>
+          <textarea id="editor-lyrics" rows="9" spellcheck="false" aria-describedby="editor-help" placeholder="[00:12.50] Your lyric"></textarea>
         </div>
-        <div class="source cover-source">
+        <div class="track-fields" id="editor-track-fields">
+          <label>Song name <input id="song-name" type="text" maxlength="200" dir="auto"></label>
+          <label>Artist name <input id="artist-name" type="text" maxlength="200" dir="auto" placeholder="Unknown artist"></label>
+        </div>
+        <div class="source cover-source" id="editor-cover-source">
           <div class="cover-slot" id="cover-preview" aria-hidden="true"></div>
           <div class="source-info"><label for="cover">Cover art (optional)</label><span id="cover-name">PNG, JPEG, WebP or GIF</span></div>
           <div class="cover-actions">
@@ -107,8 +120,11 @@
           </div>
         </div>
         <div class="setup-footer">
-          <p id="source-status" class="source-status" role="status">Both files are required.</p>
-          <button id="save" class="primary" type="submit" disabled>Save song</button>
+          <p id="source-status" class="source-status" role="status"></p>
+          <div class="editor-actions">
+            <button id="save" class="secondary" type="submit" disabled>Save to library</button>
+            <button id="save-lrc" class="primary" type="submit" disabled>Save &amp; export LRC</button>
+          </div>
         </div>
       </form>
     </section>

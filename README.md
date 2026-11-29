@@ -10,7 +10,7 @@ From the project folder, run `cargo run` with Rust 1.88 or newer, the Windows C+
 
 ## Play
 
-1. Choose **Add a song** to select an MP3 and its matching UTF-8 `.lrc` file. The app fills in the title and artist from the MP3 tags when available. Review the names, add optional cover art, and select **Save song**.
+1. Choose **Add a song** to select an MP3 and import or write its lyrics. The app fills in the title and artist from the MP3 tags when available. Review the names, add optional cover art, and select **Save to library** or **Save & export LRC**.
 2. In **Song select**, choose a difficulty and select **Play**. Select **Listen** to hear the full song while following the highlighted lyrics. Use the seek bar, the 10-second skip buttons, or a lyric line to jump to a timestamp.
 3. Type the lyric anywhere in the window. Correct characters brighten as you type. A blinking cursor marks your position, and the next two lyrics appear below it. Both **Play** and **Listen** show elapsed and remaining time for the full song.
 4. A correct line starts the next clip immediately. If the audio ends first, the app waits for you to finish typing. Click **Replay** or press **Esc** to hear the current clip again.
@@ -22,6 +22,8 @@ The library stores your audio, lyrics, and optional cover art in the app’s loc
 
 Open **Library** from the main menu or Song select to see your songs, artists, and dates added. Songs saved before date tracking show **Unknown**.
 
+Select **Edit lyrics** beside a saved song to open its LRC. You can also import an LRC or plain-text file, or write lyrics from scratch when adding a song. Play or seek through the MP3, put the cursor on a lyric line, and select **Stamp current line** or press **Ctrl+Enter**. This inserts or replaces the line’s first timestamp and moves the cursor to the next line. **Save & export LRC** writes an `.lrc` file to a location you choose and saves the lyrics to the library.
+
 Select one or more songs and choose **Export**. Pick a name and folder for the `.molobundle` file, then select **Save**. Choose **Import bundles** to add songs from one or more of those files. A bundle includes the MP3, timed lyrics, optional cover art, song details, and any known date added. Imports add copies to your library and retain the addition date from the bundle when available.
 
 Select one or more songs and choose **Delete selected** to remove them and their scores from the library. Confirm the deletion in the dialog.
@@ -30,10 +32,11 @@ Select one or more songs and choose **Delete selected** to remove them and their
 
 | Difficulty | Playback | Typing |
 | --- | --- | --- |
+| Easy | Original speed | Type lowercase letters and spaces. Punctuation, symbols, and digits are removed. |
 | Normal | Original speed | Type the lowercase lyric with parenthetical text removed. Lines made entirely of parenthetical text are skipped. |
 | Hard | Original speed | Match the original capitalization. |
 
-The app collapses repeated whitespace in lyrics and uses standard Backspace in both modes. The player shows the estimated BPM when the song has a detectable beat. Saved songs keep the estimate in the library. Older saved songs get an estimate the first time you open them in this version.
+The app collapses repeated whitespace in lyrics and uses standard Backspace in all modes. The player shows the estimated BPM when the song has a detectable beat. Saved songs keep the estimate in the library. Older saved songs get an estimate the first time you open them in this version.
 
 Each completed clip earns 100 points. A clean clip earns 15 extra points per consecutive clean clip, up to 75. Matching the lyric before its first uninterrupted playback ends earns another 25 points. WPM updates when you type and uses five correct characters per word.
 

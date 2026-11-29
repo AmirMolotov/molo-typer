@@ -8,6 +8,11 @@ const play = byId("play");
 const replay = byId("replay");
 const wave = byId("wave");
 const save = byId("save");
+const saveLrc = byId("save-lrc");
+const editorAudio = byId("editor-audio");
+const editorLyrics = byId("editor-lyrics");
+const editorBack = byId("editor-back");
+const stampLine = byId("stamp-line");
 const song = byId("song");
 const lrc = byId("lrc");
 const cover = byId("cover");
@@ -40,7 +45,8 @@ const context = new AudioContext();
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const characters = (value) => Array.from(segmenter.segment(value.normalize("NFC")), ({ segment }) => segment);
 const difficulties = {
-  normal: { label: "Normal", key: "normal-v4", detail: "Type in lowercase. Skip words in parentheses." },
+  easy: { label: "Easy", key: "easy-v1", detail: "Type lowercase letters and spaces.", target: easyLyric },
+  normal: { label: "Normal", key: "normal-v4", detail: "Type in lowercase. Skip words in parentheses.", target: normalLyric },
   hard: { label: "Hard", key: "hard-v3", detail: "Match the lyric’s original capitalization." }
 };
 const number = new Intl.NumberFormat();
@@ -83,8 +89,12 @@ let revision = 0;
 let expected = [];
 let waveform = [];
 let audioFile;
-let lrcFile;
 let coverFile;
+let editingSong;
+let editorReturn = "menu";
+let editorAudioUrl;
+let editorDirty = false;
+let loadedLyrics = "";
 let busy = false;
 const libraryConnections = new Map();
 let transcriptMatchEnd = 0;
@@ -118,6 +128,7 @@ function renderSongTime(prefix, position, duration) {
 
 function showPage(page) {
   if (page !== "listen") stopListening();
+  if (page !== "setup") editorAudio.pause();
   for (const id of ["menu", "song-library", "library-manager", "setup", "listen", "session"]) byId(id).hidden = id !== page;
   byId("topbar").hidden = page === "menu";
   if (page === "library-manager") renderLibraryManager();
@@ -140,6 +151,12 @@ function normalLyric(lyric) {
     else result += character;
   }
   return result.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function easyLyric(lyric) {
+  return Array.from(segmenter.segment(lyric.toLowerCase()), ({ segment }) =>
+    /^\s$/u.test(segment) ? " " : /^\p{L}/u.test(segment) ? segment.replace(/[^\p{L}\p{M}\u200c\u200d]/gu, "") : ""
+  ).join("").replace(/ +/g, " ").trim();
 }
 
 function coverImage(file) {
@@ -542,34 +559,34 @@ async function typed() {
 }
 
 function updateSetup() {
-  save.disabled = busy || !audioFile || !lrcFile || !songName.value.trim() || !artistName.value.trim();
+  save.disabled = saveLrc.disabled = busy || !(editingSong || audioFile) ||
+    !editorLyrics.value.trim() || (!editingSong && !songName.value.trim());
+  stampLine.disabled = busy || !Number.isFinite(editorAudio.duration);
+  editorBack.disabled = editorLyrics.disabled = busy;
   difficultyField.disabled = busy;
   song.disabled = lrc.disabled = cover.disabled = removeCover.disabled = songName.disabled = artistName.disabled = busy;
   byId("change").disabled = byId("library-add").disabled = byId("open-manager").disabled = busy;
   byId("listen-play-track").disabled = byId("listen-back").disabled = busy;
   for (const button of library.querySelectorAll("button")) button.disabled = busy;
-  importBundles.disabled = managerBack.disabled = busy;
+  importBundles.disabled = managerBack.disabled = byId("manager-add").disabled = busy;
   updateManagerSelection();
 }
 
-async function prepareTrack(audio, lyrics, copyFiles = false) {
-  const [audioBytes, lyricBytes] = await Promise.all([audio.arrayBuffer(), lyrics.arrayBuffer()]);
-  // Decoding transfers the audio buffer, so take the library copy before handing it to Web Audio.
-  const files = copyFiles ? {
-    audio: new Blob([audioBytes], { type: "audio/mpeg" }),
-    lyrics: new Blob([lyricBytes], { type: "text/plain" })
-  } : undefined;
+async function prepareTrack(audio, lyrics, { validate = false, copyAudio = false } = {}) {
+  const [audioBytes, text] = await Promise.all([audio.arrayBuffer(), lyrics.text()]);
+  // Web Audio takes ownership of the buffer, so copy it first when importing a song.
+  const audioCopy = copyAudio ? new Blob([audioBytes], { type: "audio/mpeg" }) : undefined;
   const [buffer, cues] = await Promise.all([
     context.decodeAudioData(audioBytes)
       .catch(() => { throw new Error("This MP3 couldn’t be opened. Choose another MP3 file."); }),
-    host("parse", { text: new TextDecoder().decode(lyricBytes) })
+    host("parse", { text, validate })
   ]);
   if (!cues.length) throw new Error("No timed lyrics found. Use lines like [00:12.50]Your lyric.");
   if (cues.some(({ start }) => start >= buffer.duration)) {
     throw new Error("A lyric timestamp is after the audio ends. Check that the files match.");
   }
   const chunks = cues.map((cue) => ({ ...cue, end: Math.min(cue.end ?? buffer.duration, buffer.duration) }));
-  return { buffer, chunks, files };
+  return { buffer, chunks, audioCopy };
 }
 
 function analyzeTempo(buffer) {
@@ -638,9 +655,9 @@ function openTrack({ id, audio, lyrics, title, artist, bpm, cover: artwork }, re
   context.resume().catch(() => {});
   return runSetup("Opening track…", async () => {
     const { buffer, chunks: original } = await prepareTrack(audio, lyrics);
-    const chunks = difficulty === "normal" ?
-      original.map((cue) => ({ ...cue, lyric: normalLyric(cue.lyric) })).filter((cue) => cue.lyric) : original;
-    if (!chunks.length) throw new Error("This track has only parenthetical lyrics. Choose Hard to play it.");
+    const target = difficulties[difficulty].target;
+    const chunks = target ? original.map((cue) => ({ ...cue, lyric: target(cue.lyric) })).filter((cue) => cue.lyric) : original;
+    if (!chunks.length) throw new Error("This track has no lyrics to type in this mode. Choose Hard to play it.");
     session = { id, title, buffer, chunks, difficulty };
     gameProgress.max = buffer.duration;
     byId("track-title").textContent = title;
@@ -679,6 +696,7 @@ function updateManagerSelection() {
     checkbox.checked = selectedSongs.has(Number(checkbox.value));
     checkbox.disabled = busy;
   }
+  for (const button of managerSongs.querySelectorAll("button")) button.disabled = busy;
 }
 
 function renderLibraryManager() {
@@ -708,6 +726,7 @@ function renderLibraryManager() {
     song.append(cover, details);
     track.append(song);
     const date = row.insertCell();
+    date.className = "manager-date";
     if (entry.addedAt === undefined) {
       date.textContent = "Unknown";
     } else {
@@ -716,6 +735,13 @@ function renderLibraryManager() {
       time.textContent = addedDate.format(entry.addedAt);
       date.append(time);
     }
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "secondary";
+    edit.textContent = "Edit lyrics";
+    edit.setAttribute("aria-label", `Edit lyrics for ${entry.title} by ${entry.artist}`);
+    edit.addEventListener("click", () => openEditor("library-manager", entry));
+    row.insertCell().append(edit);
     return row;
   }));
   byId("manager-table").hidden = !songs.length;
@@ -1010,10 +1036,12 @@ function renderLeaderboards(id, record, difficulty, expanded) {
     empty.textContent = "Finish a run on this difficulty to rank here.";
     details.append(empty);
   }
-  const previousModes = difficulty === "normal" ?
-    [["normal-v3", "Normal · included parentheses"], ["normal-v2", "Normal · wait for clip end"], ["normal", "Normal · original"], ["easy", "Easy"]] :
-    [["hard-v2", "Hard · wait for clip end"], ["hard", "Hard · original"]];
-  for (const [key, name] of previousModes) {
+  const previousModes = {
+    easy: [["easy", "Easy · original"]],
+    normal: [["normal-v3", "Normal · included parentheses"], ["normal-v2", "Normal · wait for clip end"], ["normal", "Normal · original"]],
+    hard: [["hard-v2", "Hard · wait for clip end"], ["hard", "Hard · original"]]
+  };
+  for (const [key, name] of previousModes[difficulty]) {
     const previousRuns = record?.runs?.[key] ?? [];
     const best = record?.best?.[key];
     if (!previousRuns.length && best === undefined) continue;
@@ -1117,30 +1145,150 @@ async function recordFinish(track, stats, finish, result) {
   }
 }
 
-function saveSong() {
+function setEditorAudio(audio) {
+  editorAudio.pause();
+  if (editorAudioUrl) URL.revokeObjectURL(editorAudioUrl);
+  editorAudioUrl = audio ? URL.createObjectURL(audio) : undefined;
+  if (editorAudioUrl) editorAudio.src = editorAudioUrl;
+  else editorAudio.removeAttribute("src");
+  editorAudio.load();
+  editorAudio.hidden = !audio;
+}
+
+function resetEditor() {
+  byId("files").reset();
+  audioFile = editingSong = undefined;
+  editorDirty = false;
+  loadedLyrics = "";
+  setEditorAudio();
+  setCover(undefined);
+  delete songName.dataset.autofill;
+  delete artistName.dataset.autofill;
+  updateFileLabel("audio-name", "MP3 file");
+  updateFileLabel("lrc-name", "Optional LRC file");
+  sourceStatus("");
+}
+
+function openEditor(from, entry) {
+  if (busy) return;
+  const switching = editingSong?.id !== entry?.id;
+  if (switching && editorDirty && !window.confirm("Discard your unsaved changes?")) return;
+  if (switching) resetEditor();
+  editingSong = entry;
+  editorReturn = from;
+  editorBack.textContent = {
+    menu: "Back to main menu",
+    "song-library": "Back to song select",
+    "library-manager": "Back to library"
+  }[from];
+  byId("setup-title").textContent = entry ? "Edit lyrics" : "Add a song";
+  byId("setup-intro").dir = "auto";
+  byId("setup-intro").textContent = entry ? `${entry.title} · ${entry.artist}` :
+    "Choose an MP3, then import an LRC or write and time the lyrics here.";
+  byId("editor-track-fields").hidden = byId("editor-cover-source").hidden = Boolean(entry);
+  song.closest(".source").hidden = Boolean(entry);
+  showPage("setup");
+  updateSetup();
+  if (!entry || !switching) return;
+  setEditorAudio(entry.audio);
+  return runSetup("Opening saved lyrics…", async () => {
+    loadedLyrics = editorLyrics.value = await entry.lyrics.text();
+    updateFileLabel("lrc-name", "Saved lyrics");
+    sourceStatus("");
+  });
+}
+
+function stampEditorLine() {
+  if (stampLine.disabled) return;
+  const lines = editorLyrics.value.split("\n");
+  const line = editorLyrics.value.slice(0, editorLyrics.selectionStart).split("\n").length - 1;
+  if (/^\s*\[[a-z]+:/i.test(lines[line])) {
+    sourceStatus("Place the cursor on a lyric line to stamp it.", true);
+    return;
+  }
+  const offsets = [...editorLyrics.value.matchAll(/^\s*\[offset:\s*([+-]?\d+)\s*\]\s*$/gm)];
+  const offset = Number(offsets.at(-1)?.[1] ?? 0);
+  const milliseconds = Math.floor(editorAudio.currentTime * 1000) - offset;
+  if (!Number.isSafeInteger(milliseconds) || milliseconds < 0) {
+    sourceStatus("This playback time is before the LRC offset. Seek forward or adjust the offset.", true);
+    return;
+  }
+  const timestamp = `[${clock(milliseconds / 1000).padStart(5, "0")}.${String(milliseconds % 1000).padStart(3, "0")}]`;
+  const start = lines.slice(0, line).reduce((length, text) => length + text.length + 1, 0);
+  const replacement = timestamp + lines[line].trimStart().replace(/^\[\d+:\d+(?:\.\d*)?\]/, "");
+  editorLyrics.setRangeText(replacement, start, start + lines[line].length, "end");
+  const next = start + replacement.length + 1;
+  if (line + 1 < lines.length) editorLyrics.setSelectionRange(next, next);
+  editorLyrics.focus();
+  editorDirty = true;
+  sourceStatus(`Line ${line + 1} stamped at ${timestamp.slice(1, -1)}.`);
+  updateSetup();
+}
+
+function saveSong(exportLrc) {
   if (save.disabled) return;
-  return runSetup("Saving song…", async () => {
-    const { files, buffer } = await prepareTrack(audioFile, lrcFile, true);
-    const entry = { ...files, cover: coverFile, title: songName.value.trim(), artist: artistName.value.trim(), bpm: await analyzeTempo(buffer), addedAt: Date.now() };
-    let id;
+  const title = editingSong?.title ?? songName.value.trim();
+  const lyrics = new Blob([editorLyrics.value], { type: "text/plain" });
+  return runSetup("Checking audio and lyric timestamps…", async () => {
+    const { buffer, audioCopy } = await prepareTrack(editingSong?.audio ?? audioFile, lyrics, {
+      validate: true,
+      copyAudio: !editingSong
+    });
+    let destination;
+    if (exportLrc) {
+      sourceStatus("Choose where to save the LRC…");
+      const filename = title.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").replace(/[. ]+$/, "") || "lyrics";
+      try {
+        destination = await window.showSaveFilePicker({
+          suggestedName: `${filename}.lrc`,
+          types: [{ description: "Timed lyrics", accept: { "text/plain": [".lrc"] } }],
+          excludeAcceptAllOption: true
+        });
+      } catch (error) {
+        if (error.name !== "AbortError") throw error;
+        sourceStatus("Export canceled.");
+        return;
+      }
+    }
+    sourceStatus("Saving lyrics…");
+    const entry = editingSong ? undefined : {
+      audio: audioCopy,
+      lyrics,
+      cover: coverFile,
+      title,
+      artist: artistName.value.trim() || "Unknown artist",
+      bpm: await analyzeTempo(buffer),
+      addedAt: Date.now()
+    };
+    if (destination) {
+      try {
+        await lyrics.stream().pipeTo(await destination.createWritable());
+      } catch {
+        throw new Error("The LRC couldn’t be exported. Choose a writable folder and try again.");
+      }
+    }
+    const songId = editingSong?.id;
     try {
-      id = await libraryRequest("readwrite", (store) => store.add(entry));
+      await libraryRequest("readwrite", (store) => {
+        if (entry) return store.add(entry);
+        const request = store.get(songId);
+        request.onsuccess = () => {
+          if (request.result) store.put({ ...request.result, lyrics });
+          else store.transaction.abort();
+        };
+        return request;
+      });
     } catch {
-      throw new Error("The song couldn’t be saved to your library. Check your available disk space and try again.");
+      const prefix = destination ? `Exported “${destination.name}”. ` : "";
+      throw new Error(`${prefix}The library couldn’t save this song. Check that it’s available and try again.`);
     }
-    byId("files").reset();
-    audioFile = lrcFile = undefined;
-    setCover(undefined);
-    delete songName.dataset.autofill;
-    delete artistName.dataset.autofill;
-    updateFileLabel("audio-name", "MP3 file");
-    updateFileLabel("lrc-name", "LRC lyrics");
-    sourceStatus("Both files are required.");
-    await refreshLibrary();
-    if (savedSongs.some((song) => song.id === id)) {
-      libraryStatus(`Saved “${entry.title}”.`);
-    }
-    showPage("song-library");
+    const page = editingSong ? editorReturn : "song-library";
+    resetEditor();
+    const refreshed = await refreshLibrary();
+    const message = `Saved “${title}” to your library.${destination ? ` Exported “${destination.name}”.` : ""}`;
+    const report = page === "library-manager" ? managerStatus : libraryStatus;
+    report(refreshed ? message : `${message} Reopen the app to refresh the library.`, !refreshed);
+    showPage(page);
   });
 }
 
@@ -1182,21 +1330,41 @@ function fillTrackNames(file) {
   });
 }
 
-function choose(input, extension, nameId, defaultName) {
-  const file = input.files[0];
+function chooseAudio() {
+  const file = song.files[0];
   if (!file) return;
-  input.value = "";
-  const valid = file.name.toLowerCase().endsWith(extension);
-  const chosen = valid ? file : undefined;
-  if (input === song) {
-    audioFile = chosen;
-    fillTrackNames(chosen);
-  } else lrcFile = chosen;
-  updateFileLabel(nameId, defaultName, chosen);
+  song.value = "";
+  if (!file.name.toLowerCase().endsWith(".mp3")) {
+    sourceStatus("Choose a file ending in .mp3.", true);
+    return;
+  }
+  audioFile = file;
+  editorDirty = true;
+  setEditorAudio(file);
+  fillTrackNames(file);
+  updateFileLabel("audio-name", "MP3 file", file);
+  sourceStatus("");
   updateSetup();
-  if (!valid) sourceStatus(`Choose a file ending in ${extension}.`, true);
-  else if (!audioFile || !lrcFile) sourceStatus(audioFile ? "Choose the matching LRC file." : "Choose the matching MP3 file.");
-  else sourceStatus("Review the song and artist names before saving.");
+}
+
+async function importLyrics() {
+  const file = lrc.files[0];
+  if (!file) return;
+  lrc.value = "";
+  if (!/\.(lrc|txt)$/i.test(file.name)) {
+    sourceStatus("Choose a file ending in .lrc or .txt.", true);
+    return;
+  }
+  if (editorLyrics.value && editorLyrics.value !== loadedLyrics && !window.confirm("Replace the lyrics in the editor?")) return;
+  await runSetup("Reading lyrics…", async () => {
+    const text = await file.text();
+    editorLyrics.value = text;
+    loadedLyrics = editorLyrics.value;
+    editorDirty = true;
+    updateFileLabel("lrc-name", "Optional LRC file", file);
+    sourceStatus("");
+  });
+  editorLyrics.focus();
 }
 
 function resetReplay() {
@@ -1232,7 +1400,7 @@ play.addEventListener("click", () => {
 replay.addEventListener("click", restartClip);
 byId("files").addEventListener("submit", (event) => {
   event.preventDefault();
-  saveSong();
+  saveSong(event.submitter === saveLrc);
 });
 byId("change").addEventListener("click", () => leavePractice("menu"));
 byId("pick-song").addEventListener("click", () => {
@@ -1277,8 +1445,10 @@ listenAudio.addEventListener("play", () => {
 });
 byId("open-library").addEventListener("click", () => showPage("song-library"));
 byId("menu-manager").addEventListener("click", () => openManager("menu"));
-byId("open-setup").addEventListener("click", () => showPage("setup"));
-byId("library-add").addEventListener("click", () => showPage("setup"));
+byId("open-setup").addEventListener("click", () => openEditor("menu"));
+byId("library-add").addEventListener("click", () => openEditor("song-library"));
+byId("manager-add").addEventListener("click", () => openEditor("library-manager"));
+editorBack.addEventListener("click", () => showPage(editorReturn));
 byId("open-manager").addEventListener("click", () => openManager("song-library"));
 managerBack.addEventListener("click", () => showPage(managerBack.dataset.page));
 selectAllSongs.addEventListener("change", () => {
@@ -1306,8 +1476,25 @@ deleteSongs.addEventListener("click", () => {
 confirmDelete.addEventListener("close", () => {
   if (confirmDelete.returnValue === "delete") deleteSelectedSongs();
 });
-song.addEventListener("change", () => choose(song, ".mp3", "audio-name", "MP3 file"));
-lrc.addEventListener("change", () => choose(lrc, ".lrc", "lrc-name", "LRC lyrics"));
+song.addEventListener("change", chooseAudio);
+lrc.addEventListener("change", importLyrics);
+stampLine.addEventListener("click", stampEditorLine);
+editorAudio.addEventListener("durationchange", updateSetup);
+editorAudio.addEventListener("error", () => {
+  if (editorAudioUrl) sourceStatus("The song preview couldn’t be played.", true);
+  updateSetup();
+});
+editorLyrics.addEventListener("input", () => {
+  editorDirty = true;
+  sourceStatus("");
+  updateSetup();
+});
+editorLyrics.addEventListener("keydown", (event) => {
+  if (event.ctrlKey && event.key === "Enter" && !event.isComposing) {
+    event.preventDefault();
+    stampEditorLine();
+  }
+});
 cover.addEventListener("change", () => {
   const file = cover.files[0];
   if (!file) return;
@@ -1320,11 +1507,13 @@ cover.addEventListener("change", () => {
       throw new Error("This image couldn’t be opened. Choose a PNG, JPEG, WebP or GIF.");
     }
     setCover(file);
+    editorDirty = true;
     sourceStatus("Cover image added.");
   });
 });
 removeCover.addEventListener("click", () => {
   setCover(undefined);
+  editorDirty = true;
   sourceStatus("Cover image removed.");
   updateSetup();
   cover.focus();
@@ -1332,6 +1521,7 @@ removeCover.addEventListener("click", () => {
 for (const field of [songName, artistName]) {
   field.addEventListener("input", () => {
     delete field.dataset.autofill;
+    editorDirty = true;
     updateSetup();
   });
 }
