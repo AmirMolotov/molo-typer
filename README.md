@@ -10,7 +10,7 @@ From the project folder, run `cargo run` with Rust 1.88 or newer, the Windows C+
 
 ## Play
 
-1. Choose **Add a song** to select an MP3 and import or write its lyrics. The app fills in the title and artist from the MP3 tags when available. Review the names, add optional cover art, and select **Save to library** or **Save & export LRC**.
+1. Open **Lyric Editor** from the main menu to select an MP3 and paste or import its lyrics. The app fills in the title and artist from the MP3 tags when available. Review the names, add optional cover art, and select **Save to library** or **Save & export LRC**.
 2. In **Song select**, choose a difficulty and select **Play**. Select **Listen** to hear the full song while following the highlighted lyrics. Use the seek bar, the 10-second skip buttons, or a lyric line to jump to a timestamp.
 3. Type the lyric anywhere in the window. Correct characters brighten as you type. A blinking cursor marks your position, and the next two lyrics appear below it. Both **Play** and **Listen** show elapsed and remaining time for the full song.
 4. A correct line starts the next clip immediately. If the audio ends first, the app waits for you to finish typing. Click **Replay** or press **Esc** to hear the current clip again.
@@ -22,7 +22,9 @@ The library stores your audio, lyrics, and optional cover art in the app’s loc
 
 Open **Library** from the main menu or Song select to see your songs, artists, and dates added. Songs saved before date tracking show **Unknown**.
 
-Select **Edit lyrics** beside a saved song to open its LRC. You can also import an LRC or plain-text file, or write lyrics from scratch when adding a song. Play or seek through the MP3, put the cursor on a lyric line, and select **Stamp current line** or press **Ctrl+Enter**. This inserts or replaces the line’s first timestamp and moves the cursor to the next line. **Save & export LRC** writes an `.lrc` file to a location you choose and saves the lyrics to the library.
+Select **Edit lyrics** beside a saved song to open it in the Lyric Editor. Paste the whole song or import an LRC or plain-text file. Select a line, play or seek on the waveform, and choose **Set time & next** or press **Ctrl+Enter** when the line starts. **Go to time** returns to a marked line. Use **−0.1s** and **+0.1s** to fine-tune its timing. **Save & export LRC** writes an `.lrc` file to a location you choose and saves the lyrics to the library.
+
+Expand **Find a song on YouTube** in the Lyric Editor, search by song or artist, then choose **Import** next to a result. This requires [yt-dlp](https://github.com/yt-dlp/yt-dlp#installation), `ffmpeg`, and `ffprobe` on PATH. If requested, yt-dlp converts available captions for the chosen language to LRC. Captions can include speech and may need editing. Leave the language blank for MP3 only. For YouTube playback support, see the [yt-dlp dependency notes](https://github.com/yt-dlp/yt-dlp#dependencies).
 
 Select one or more songs and choose **Export**. Pick a name and folder for the `.molobundle` file, then select **Save**. Choose **Import bundles** to add songs from one or more of those files. A bundle includes the MP3, timed lyrics, optional cover art, song details, and any known date added. Imports add copies to your library and retain the addition date from the bundle when available.
 

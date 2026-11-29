@@ -9,6 +9,7 @@
   <script src="/jsmediatags.min.js" defer></script>
   <script src="/bundles.js" defer></script>
   <script src="/app.js" defer></script>
+  <script src="/lyric-editor.js" defer></script>
 </head>
 <body>
   <header class="topbar" id="topbar" hidden>
@@ -25,7 +26,7 @@
         <nav class="menu-actions" aria-label="Main menu">
           <button type="button" class="menu-action menu-play" id="open-library"><span class="play-icon" aria-hidden="true"></span> Play a song</button>
           <button type="button" class="menu-action" id="menu-manager"><span class="library-icon" aria-hidden="true"></span> Library</button>
-          <button type="button" class="menu-action" id="open-setup"><span class="plus-icon" aria-hidden="true"></span> Add a song</button>
+          <button type="button" class="menu-action" id="open-setup"><span class="plus-icon" aria-hidden="true"></span> Lyric Editor</button>
         </nav>
       </div>
       <div class="menu-art" aria-hidden="true">
@@ -83,8 +84,8 @@
 
     <section class="setup" id="setup" aria-labelledby="setup-title" hidden>
       <button id="editor-back" class="subtle" type="button">Back</button>
-      <h1 id="setup-title" tabindex="-1">Add a song</h1>
-      <p class="setup-intro" id="setup-intro">Choose an MP3, then import an LRC or write and time the lyrics here.</p>
+      <h1 id="setup-title" tabindex="-1">Lyric Editor</h1>
+      <p class="setup-intro" id="setup-intro">Load a song, paste its lyrics, and sync each line to the audio.</p>
       <form id="files">
         <div class="source-grid">
           <div class="source">
@@ -98,14 +99,62 @@
             <label class="file-control"><input id="lrc" type="file" accept=".lrc,.txt" aria-label="Choose LRC or text file"><span>Choose lyrics</span></label>
           </div>
         </div>
-        <div class="lyric-editor">
-          <audio id="editor-audio" controls preload="metadata" aria-label="Song preview" hidden></audio>
-          <div class="editor-tools">
-            <label for="editor-lyrics">Lyrics <span>(LRC)</span></label>
-            <button id="stamp-line" class="secondary" type="button" aria-keyshortcuts="Control+Enter" disabled>Stamp current line</button>
+        <details id="editor-youtube">
+          <summary>Find a song on YouTube</summary>
+          <div class="youtube-search">
+            <label>Song or artist <input id="youtube-query" type="search" maxlength="160" placeholder="Search by song or artist" dir="auto"></label>
+            <label>Caption language <input id="youtube-language" type="text" maxlength="20" value="en" placeholder="e.g. en or fa" aria-describedby="youtube-caption-help" spellcheck="false"></label>
+            <button id="youtube-search" class="secondary" type="button">Search YouTube</button>
           </div>
-          <p id="editor-help">Write one lyric per line. Put the cursor on a line and stamp it at the current playback time (Ctrl+Enter).</p>
-          <textarea id="editor-lyrics" rows="9" spellcheck="false" aria-describedby="editor-help" placeholder="[00:12.50] Your lyric"></textarea>
+          <p id="youtube-caption-help">Use a language code like en or fa, or leave it blank for audio only.</p>
+          <ul id="youtube-results" aria-label="YouTube search results"></ul>
+        </details>
+        <p id="youtube-status" class="source-status" role="status"></p>
+        <button id="youtube-use-captions" class="secondary" type="button" hidden>Use downloaded captions</button>
+        <section class="editor-player" aria-labelledby="editor-player-title">
+          <audio id="editor-audio" preload="metadata" hidden></audio>
+          <div class="editor-transport">
+            <h2 id="editor-player-title">Audio timeline</h2>
+            <output id="editor-position" aria-label="Playback position">0:00.000 / —</output>
+            <div class="editor-transport-controls" role="group" aria-label="Playback controls">
+              <button type="button" id="editor-rewind" class="secondary" aria-label="Back 5 seconds" disabled>−5s</button>
+              <button type="button" id="editor-play" class="play-button" aria-label="Play song" disabled><span class="play-icon" aria-hidden="true"></span></button>
+              <button type="button" id="editor-forward" class="secondary" aria-label="Forward 5 seconds" disabled>+5s</button>
+              <label class="editor-speed">Speed
+                <select id="editor-speed" aria-label="Playback speed" disabled>
+                  <option value=".65">0.65×</option><option value=".8">0.8×</option><option value="1" selected>1×</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <div class="editor-wave">
+            <canvas id="editor-waveform" height="75" aria-hidden="true"></canvas>
+            <p id="editor-wave-status">Load a song to see its waveform.</p>
+            <input id="editor-seek" type="range" min="0" max="1" value="0" step=".001" aria-label="Seek in song" disabled>
+          </div>
+          <div id="editor-ruler" class="editor-ruler" aria-hidden="true"></div>
+        </section>
+        <div class="lyric-editor">
+          <div class="editor-text">
+            <label for="editor-lyrics">Lyrics</label>
+            <p id="editor-help">Paste the whole song, one lyric per line. You can also edit timestamps directly.</p>
+            <textarea id="editor-lyrics" rows="9" spellcheck="false" aria-describedby="editor-help" placeholder="Paste your lyrics here"></textarea>
+          </div>
+          <div class="editor-sync">
+            <div class="editor-sync-heading">
+              <h2>Sync lines</h2>
+              <span id="editor-line-count" role="status"></span>
+            </div>
+            <p id="editor-sync-help">Play the song and press Ctrl+Enter when the selected line starts.</p>
+            <ol id="editor-lines" aria-label="Lyric lines to sync"></ol>
+            <div class="editor-sync-actions" role="group" aria-label="Line timing">
+              <button id="stamp-line" class="primary" type="button" aria-keyshortcuts="Control+Enter" disabled>Set time &amp; next</button>
+              <button id="editor-jump" class="secondary" type="button" disabled>Go to time</button>
+              <button id="editor-earlier" class="subtle" type="button" aria-label="Move line 100 milliseconds earlier" disabled>−0.1s</button>
+              <button id="editor-later" class="subtle" type="button" aria-label="Move line 100 milliseconds later" disabled>+0.1s</button>
+            </div>
+            <p id="editor-sync-status" class="source-status error" role="status"></p>
+          </div>
         </div>
         <div class="track-fields" id="editor-track-fields">
           <label>Song name <input id="song-name" type="text" maxlength="200" dir="auto"></label>

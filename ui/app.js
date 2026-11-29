@@ -65,13 +65,13 @@ window.receive = ({ id, result, error }) => {
   else request.resolve(result);
 };
 
-function host(action, fields) {
+function host(action, fields, timeoutMs = 8000) {
   return new Promise((resolve, reject) => {
     const id = ++nextRequest;
     const timeout = setTimeout(() => {
       requests.delete(id);
-      reject(new Error("The game engine took too long to respond."));
-    }, 8000);
+      reject(new Error("The request took too long to respond. Try again."));
+    }, timeoutMs);
     requests.set(id, { resolve, reject, timeout });
     window.ipc.postMessage(JSON.stringify({ id, action, ...fields }));
   });
@@ -570,6 +570,7 @@ function updateSetup() {
   for (const button of library.querySelectorAll("button")) button.disabled = busy;
   importBundles.disabled = managerBack.disabled = byId("manager-add").disabled = busy;
   updateManagerSelection();
+  document.dispatchEvent(new Event("editorstatechange"));
 }
 
 async function prepareTrack(audio, lyrics, { validate = false, copyAudio = false } = {}) {
@@ -1152,7 +1153,8 @@ function setEditorAudio(audio) {
   if (editorAudioUrl) editorAudio.src = editorAudioUrl;
   else editorAudio.removeAttribute("src");
   editorAudio.load();
-  editorAudio.hidden = !audio;
+  editorAudio.playbackRate = Number(byId("editor-speed").value);
+  editorAudio.dispatchEvent(new CustomEvent("editoraudiochange", { detail: audio }));
 }
 
 function resetEditor() {
@@ -1181,10 +1183,10 @@ function openEditor(from, entry) {
     "song-library": "Back to song select",
     "library-manager": "Back to library"
   }[from];
-  byId("setup-title").textContent = entry ? "Edit lyrics" : "Add a song";
   byId("setup-intro").dir = "auto";
   byId("setup-intro").textContent = entry ? `${entry.title} · ${entry.artist}` :
-    "Choose an MP3, then import an LRC or write and time the lyrics here.";
+    "Load a song, paste its lyrics, and sync each line to the audio.";
+  byId("editor-youtube").hidden = Boolean(entry);
   byId("editor-track-fields").hidden = byId("editor-cover-source").hidden = Boolean(entry);
   song.closest(".source").hidden = Boolean(entry);
   showPage("setup");
@@ -1196,33 +1198,6 @@ function openEditor(from, entry) {
     updateFileLabel("lrc-name", "Saved lyrics");
     sourceStatus("");
   });
-}
-
-function stampEditorLine() {
-  if (stampLine.disabled) return;
-  const lines = editorLyrics.value.split("\n");
-  const line = editorLyrics.value.slice(0, editorLyrics.selectionStart).split("\n").length - 1;
-  if (/^\s*\[[a-z]+:/i.test(lines[line])) {
-    sourceStatus("Place the cursor on a lyric line to stamp it.", true);
-    return;
-  }
-  const offsets = [...editorLyrics.value.matchAll(/^\s*\[offset:\s*([+-]?\d+)\s*\]\s*$/gm)];
-  const offset = Number(offsets.at(-1)?.[1] ?? 0);
-  const milliseconds = Math.floor(editorAudio.currentTime * 1000) - offset;
-  if (!Number.isSafeInteger(milliseconds) || milliseconds < 0) {
-    sourceStatus("This playback time is before the LRC offset. Seek forward or adjust the offset.", true);
-    return;
-  }
-  const timestamp = `[${clock(milliseconds / 1000).padStart(5, "0")}.${String(milliseconds % 1000).padStart(3, "0")}]`;
-  const start = lines.slice(0, line).reduce((length, text) => length + text.length + 1, 0);
-  const replacement = timestamp + lines[line].trimStart().replace(/^\[\d+:\d+(?:\.\d*)?\]/, "");
-  editorLyrics.setRangeText(replacement, start, start + lines[line].length, "end");
-  const next = start + replacement.length + 1;
-  if (line + 1 < lines.length) editorLyrics.setSelectionRange(next, next);
-  editorLyrics.focus();
-  editorDirty = true;
-  sourceStatus(`Line ${line + 1} stamped at ${timestamp.slice(1, -1)}.`);
-  updateSetup();
 }
 
 function saveSong(exportLrc) {
@@ -1478,7 +1453,6 @@ confirmDelete.addEventListener("close", () => {
 });
 song.addEventListener("change", chooseAudio);
 lrc.addEventListener("change", importLyrics);
-stampLine.addEventListener("click", stampEditorLine);
 editorAudio.addEventListener("durationchange", updateSetup);
 editorAudio.addEventListener("error", () => {
   if (editorAudioUrl) sourceStatus("The song preview couldn’t be played.", true);
@@ -1488,12 +1462,6 @@ editorLyrics.addEventListener("input", () => {
   editorDirty = true;
   sourceStatus("");
   updateSetup();
-});
-editorLyrics.addEventListener("keydown", (event) => {
-  if (event.ctrlKey && event.key === "Enter" && !event.isComposing) {
-    event.preventDefault();
-    stampEditorLine();
-  }
 });
 cover.addEventListener("change", () => {
   const file = cover.files[0];

@@ -1,11 +1,19 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod lrc;
+mod youtube;
 
 use rune::{Context, Source, Sources, Vm};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{borrow::Cow, cell::RefCell, error::Error, path::PathBuf, sync::Arc};
+use std::{
+    borrow::Cow,
+    cell::RefCell,
+    error::Error,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+    thread,
+};
 use tao::{
     dpi::LogicalSize,
     event::{Event, WindowEvent},
@@ -23,7 +31,7 @@ use tao::{
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
-enum Action {
+enum GameAction {
     Parse {
         text: String,
         #[serde(default)]
@@ -33,6 +41,20 @@ enum Action {
         expected: String,
         typed: String,
     },
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+enum YoutubeAction {
+    YoutubeSearch { query: String },
+    YoutubeDownload { video_id: String, language: String },
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Action {
+    Game(GameAction),
+    Youtube(YoutubeAction),
 }
 
 #[derive(Deserialize)]
@@ -58,16 +80,16 @@ fn accepts(vm: &mut Vm, expected: &str, typed: &str) -> Result<bool, Box<dyn Err
     Ok(rune::from_value(result)?)
 }
 
-fn respond(vm: &mut Vm, action: Action) -> Result<Value, Box<dyn Error>> {
+fn respond(vm: &mut Vm, action: GameAction) -> Result<Value, Box<dyn Error>> {
     Ok(match action {
-        Action::Parse { text, validate } => {
+        GameAction::Parse { text, validate } => {
             if validate {
                 json!(lrc::parse_editor(&text)?)
             } else {
                 json!(lrc::parse(&text))
             }
         }
-        Action::Check { expected, typed } => json!(accepts(vm, &expected, &typed)?),
+        GameAction::Check { expected, typed } => json!(accepts(vm, &expected, &typed)?),
     })
 }
 
@@ -80,6 +102,10 @@ fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
         "/style.css" => (include_bytes!("../ui/style.css"), "text/css; charset=utf-8"),
         "/app.js" => (
             include_bytes!("../ui/app.js"),
+            "text/javascript; charset=utf-8",
+        ),
+        "/lyric-editor.js" => (
+            include_bytes!("../ui/lyric-editor.js"),
             "text/javascript; charset=utf-8",
         ),
         "/bundles.js" => (
@@ -133,8 +159,30 @@ fn run() -> Result<(), Box<dyn Error>> {
         .map(PathBuf::from)
         .map(|directory| directory.join("Molo Typer").join("WebView2"));
     let mut web_context = WebContext::new(profile);
+    let youtube_job = Arc::new(Mutex::new(()));
+    let pending_audio = Arc::new(Mutex::new(None::<(u64, Vec<u8>)>));
+    let protocol_audio = pending_audio.clone();
     let webview = WebViewBuilder::new_with_web_context(&mut web_context)
-        .with_custom_protocol("molo".into(), |_, request| asset(request.uri().path()))
+        .with_custom_protocol("molo".into(), move |_, request| {
+            let path = request.uri().path();
+            if let Some(id) = path
+                .strip_prefix("/youtube-audio/")
+                .and_then(|id| id.parse::<u64>().ok())
+            {
+                if request.method() == wry::http::Method::GET
+                    && let Ok(mut audio) = protocol_audio.lock()
+                    && audio.as_ref().is_some_and(|(token, _)| *token == id)
+                    && let Some((_, contents)) = audio.take()
+                {
+                    return Response::builder()
+                        .header("Content-Type", "audio/mpeg")
+                        .header("Cache-Control", "no-store")
+                        .body(Cow::Owned(contents))
+                        .unwrap();
+                }
+            }
+            asset(path)
+        })
         .with_url("molo://localhost/")
         .with_navigation_handler(|url| {
             matches!(
@@ -146,11 +194,43 @@ fn run() -> Result<(), Box<dyn Error>> {
             let Ok(request) = serde_json::from_str::<Request>(message.body()) else {
                 return;
             };
-            let response = match respond(&mut rules.borrow_mut(), request.action) {
-                Ok(result) => json!({ "id": request.id, "result": result }),
-                Err(error) => json!({ "id": request.id, "error": error.to_string() }),
-            };
-            let _ = proxy.send_event(response);
+            let id = request.id;
+            match request.action {
+                Action::Game(action) => {
+                    let result =
+                        respond(&mut rules.borrow_mut(), action).map_err(|error| error.to_string());
+                    let _ = proxy.send_event(ipc_response(id, result));
+                }
+                Action::Youtube(action) => {
+                    let audio = pending_audio.clone();
+                    let job = youtube_job.clone();
+                    let proxy = proxy.clone();
+                    thread::spawn(move || {
+                        let result = (|| {
+                            let _guard = job
+                                .try_lock()
+                                .map_err(|_| "A YouTube request is already running.")?;
+                            match action {
+                                YoutubeAction::YoutubeSearch { query } => {
+                                    Ok(json!(youtube::search(&query)?))
+                                }
+                                YoutubeAction::YoutubeDownload { video_id, language } => {
+                                    let track = youtube::download(&video_id, &language)?;
+                                    *audio.lock().map_err(
+                                        |_| "The downloaded track couldn’t be opened.",
+                                    )? = Some((id, track.audio));
+                                    Ok(json!({
+                                        "audioPath": format!("/youtube-audio/{id}"),
+                                        "lyrics": track.lyrics,
+                                        "captionWarning": track.caption_warning
+                                    }))
+                                }
+                            }
+                        })();
+                        let _ = proxy.send_event(ipc_response(id, result));
+                    });
+                }
+            }
         })
         .build(&window)?;
 
@@ -167,6 +247,13 @@ fn run() -> Result<(), Box<dyn Error>> {
             _ => {}
         }
     });
+}
+
+fn ipc_response(id: u64, result: Result<Value, String>) -> Value {
+    match result {
+        Ok(result) => json!({ "id": id, "result": result }),
+        Err(error) => json!({ "id": id, "error": error }),
+    }
 }
 
 fn main() {

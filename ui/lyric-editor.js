@@ -1,0 +1,394 @@
+"use strict";
+
+{
+  const audio = editorAudio;
+  const seek = byId("editor-seek");
+  const wave = byId("editor-waveform");
+  const ruler = byId("editor-ruler");
+  const waveStatus = byId("editor-wave-status");
+  const playButton = byId("editor-play");
+  const speed = byId("editor-speed");
+  const queue = byId("editor-lines");
+  const jump = byId("editor-jump");
+  const earlier = byId("editor-earlier");
+  const later = byId("editor-later");
+  const syncStatus = byId("editor-sync-status");
+  const query = byId("youtube-query");
+  const language = byId("youtube-language");
+  const search = byId("youtube-search");
+  const useCaptions = byId("youtube-use-captions");
+  const searchResults = byId("youtube-results");
+  const timestamp = /^\[(\d+):(\d+)(?:\.(\d*))?\]/;
+  let rows = [];
+  let buttons = [];
+  let active;
+  let selectedText;
+  let lyricOffset = 0;
+  let peaks = [];
+  let waveformRevision = 0;
+  let frame = 0;
+  let downloadedLyrics;
+  let selectFirstAfterPaste = false;
+  let searching = false;
+
+  function timeLabel(milliseconds) {
+    return `${clock(milliseconds / 1000)}.${String(milliseconds % 1000).padStart(3, "0")}`;
+  }
+
+  function youtubeStatus(message, error = false) {
+    const status = byId("youtube-status");
+    status.textContent = message;
+    status.classList.toggle("error", error);
+  }
+
+  function activeLine() {
+    const position = editorLyrics.selectionStart;
+    return rows.findIndex((row) => position >= row.start && position <= row.end);
+  }
+
+  function renderSelection(reveal = false) {
+    const selected = activeLine();
+    if (active !== selected) {
+      buttons[active]?.removeAttribute("aria-current");
+      buttons[selected]?.setAttribute("aria-current", "true");
+      active = selected;
+    }
+    if (reveal && buttons[selected]) {
+      const button = buttons[selected];
+      const top = button.offsetTop;
+      const bottom = top + button.offsetHeight;
+      if (top < queue.scrollTop) queue.scrollTop = top;
+      else if (bottom > queue.scrollTop + queue.clientHeight) queue.scrollTop = bottom - queue.clientHeight;
+    }
+    const timed = rows[selected]?.milliseconds !== undefined;
+    const loaded = Number.isFinite(audio.duration);
+    stampLine.disabled = busy || !loaded || selected < 0;
+    jump.disabled = earlier.disabled = later.disabled = busy || !loaded || !timed;
+  }
+
+  function selectRow(index) {
+    const row = rows[index];
+    if (!row) return;
+    editorLyrics.setSelectionRange(row.start, row.start);
+    renderSelection(true);
+  }
+
+  function updateRows() {
+    const source = editorLyrics.value;
+    if (selectedText !== source) {
+      selectedText = source;
+      const offsets = [...source.matchAll(/^\s*\[offset:\s*([+-]?\d+)\s*\]\s*$/gm)];
+      lyricOffset = Number(offsets.at(-1)?.[1] ?? 0);
+      let start = 0;
+      rows = [];
+      for (const line of source.split("\n")) {
+        const text = line.trimStart();
+        const first = text.match(timestamp);
+        const lyric = text.replace(/^(?:\[\d+:\d+(?:\.\d*)?\])+/, "").trim();
+        if (text && !/^\[[a-z]+:/i.test(text) && lyric) {
+          const rawTime = first ? Number(first[1]) * 60000 + Number(first[2]) * 1000 +
+            Number((first[3] ?? "").slice(0, 3).padEnd(3, "0")) : undefined;
+          rows.push({
+            start, end: start + line.length, text, lyric,
+            milliseconds: Number.isSafeInteger(rawTime) && Number(first[2]) < 60 ? rawTime : undefined
+          });
+        }
+        start += line.length + 1;
+      }
+      const timed = rows.filter((row) => row.milliseconds !== undefined).length;
+      byId("editor-line-count").textContent = rows.length ? `${timed} of ${rows.length} timed` : "";
+      if (!rows.length) {
+        const empty = document.createElement("li");
+        empty.className = "editor-queue-empty";
+        empty.textContent = "Paste lyrics to start syncing.";
+        queue.replaceChildren(empty);
+        buttons = [];
+      } else {
+        buttons = rows.map((row, index) => {
+          const item = document.createElement("li");
+          const button = document.createElement("button");
+          button.type = "button";
+          button.tabIndex = -1;
+          const timing = document.createElement("span");
+          timing.textContent = row.milliseconds === undefined ? "Untimed" : timeLabel(Math.max(0, row.milliseconds + lyricOffset));
+          const lyric = document.createElement("span");
+          lyric.dir = "auto";
+          lyric.textContent = row.lyric;
+          button.append(timing, lyric);
+          button.addEventListener("click", () => {
+            selectRow(index);
+            editorLyrics.focus({ preventScroll: true });
+          });
+          item.append(button);
+          return button;
+        });
+        queue.replaceChildren(...buttons.map((button) => button.parentElement));
+      }
+      active = undefined;
+    }
+    renderSelection(true);
+  }
+
+  function setTime(milliseconds, advance) {
+    const index = activeLine();
+    const row = rows[index];
+    if (!row || !Number.isSafeInteger(milliseconds) || milliseconds < 0) {
+      syncStatus.textContent = "This playback time comes before the LRC offset. Choose a later time.";
+      return;
+    }
+    const tag = `[${timeLabel(milliseconds).padStart(9, "0")}]`;
+    const text = tag + row.text.replace(timestamp, "");
+    const next = rows[index + 1];
+    editorLyrics.setRangeText(text, row.start, row.end, "start");
+    if (advance && next) {
+      const position = next.start + text.length - (row.end - row.start);
+      editorLyrics.setSelectionRange(position, position);
+    }
+    editorDirty = true;
+    syncStatus.textContent = "";
+    sourceStatus("");
+    updateSetup();
+  }
+
+  function setAtPlayhead() {
+    if (!stampLine.disabled) setTime(Math.round(audio.currentTime * 1000) - lyricOffset, true);
+  }
+
+  function seekTo(seconds) {
+    if (Number.isFinite(audio.duration)) audio.currentTime = Math.min(audio.duration, Math.max(0, seconds));
+  }
+
+  function drawTimeline() {
+    const width = wave.clientWidth;
+    const height = wave.clientHeight;
+    if (!width || !height) return;
+    const scale = window.devicePixelRatio || 1;
+    if (wave.width !== Math.round(width * scale) || wave.height !== Math.round(height * scale)) {
+      wave.width = Math.round(width * scale);
+      wave.height = Math.round(height * scale);
+    }
+    const ctx = wave.getContext("2d");
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    const duration = audio.duration;
+    for (let index = 0; index < 5; index++) {
+      ctx.fillStyle = "#3d334a";
+      ctx.fillRect(Math.min(width - 1, index * width / 4), 0, 1, height);
+    }
+    if (!Number.isFinite(duration)) return;
+    const playhead = audio.currentTime / duration * width || 0;
+    for (let x = 0; x < width; x += 3) {
+      const peak = peaks[Math.floor(x / width * peaks.length)] ?? 0;
+      const magnitude = Math.max(1, peak * (height - 10));
+      ctx.fillStyle = x < playhead ? "#d1b2ff" : "#79668f";
+      ctx.fillRect(x, (height - magnitude) / 2, 2, magnitude);
+    }
+    const cursor = Math.min(width - 1, playhead);
+    ctx.fillStyle = "#f3eefb";
+    ctx.fillRect(cursor, 0, 1, height);
+    ctx.beginPath();
+    ctx.moveTo(cursor - 5, 0);
+    ctx.lineTo(cursor + 6, 0);
+    ctx.lineTo(cursor, 6);
+    ctx.fill();
+  }
+
+  function renderTransport() {
+    const duration = audio.duration;
+    const loaded = Number.isFinite(duration);
+    const position = Math.round(audio.currentTime * 1000);
+    seek.max = loaded ? duration : 1;
+    seek.value = audio.currentTime;
+    seek.setAttribute("aria-valuetext", `${clock(audio.currentTime)} of ${loaded ? clock(duration) : "unknown duration"}`);
+    byId("editor-position").textContent = `${timeLabel(position)} / ${loaded ? clock(duration) : "—"}`;
+    playButton.setAttribute("aria-label", audio.paused ? "Play song" : "Pause song");
+    playButton.classList.toggle("playing", !audio.paused);
+    playButton.disabled = seek.disabled = speed.disabled = !loaded;
+    byId("editor-rewind").disabled = byId("editor-forward").disabled = !loaded;
+    drawTimeline();
+  }
+
+  function animatePlayhead() {
+    renderTransport();
+    if (!audio.paused && !audio.ended) frame = requestAnimationFrame(animatePlayhead);
+  }
+
+  audio.addEventListener("editoraudiochange", async ({ detail: file }) => {
+    const revision = ++waveformRevision;
+    peaks = [];
+    downloadedLyrics = undefined;
+    useCaptions.hidden = true;
+    syncStatus.textContent = "";
+    youtubeStatus("");
+    waveStatus.textContent = file ? "Reading waveform…" : "Load a song to see its waveform.";
+    waveStatus.hidden = false;
+    renderTransport();
+    if (!file) return;
+    try {
+      const buffer = await context.decodeAudioData(await file.arrayBuffer());
+      if (revision !== waveformRevision) return;
+      const bins = 1000;
+      peaks = Array(bins).fill(0);
+      const stride = Math.max(1, Math.floor(buffer.length / 180000));
+      for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+        const samples = buffer.getChannelData(channel);
+        for (let sample = 0; sample < samples.length; sample += stride) {
+          const bin = Math.floor(sample * bins / samples.length);
+          peaks[bin] = Math.max(peaks[bin], Math.abs(samples[sample]));
+        }
+      }
+      waveStatus.hidden = true;
+    } catch {
+      if (revision !== waveformRevision) return;
+      waveStatus.textContent = "Waveform unavailable";
+    }
+    drawTimeline();
+  });
+
+  audio.addEventListener("durationchange", () => {
+    ruler.replaceChildren(...[0, .25, .5, .75, 1].map((fraction) => {
+      const tick = document.createElement("span");
+      tick.textContent = Number.isFinite(audio.duration) ? clock(audio.duration * fraction) : "—";
+      return tick;
+    }));
+    renderTransport();
+  });
+  audio.addEventListener("play", () => {
+    cancelAnimationFrame(frame);
+    animatePlayhead();
+  });
+  for (const event of ["pause", "ended", "seeked", "emptied"]) audio.addEventListener(event, renderTransport);
+  playButton.addEventListener("click", () => {
+    if (audio.paused) audio.play().catch(() => sourceStatus("The preview couldn’t start.", true));
+    else audio.pause();
+  });
+  speed.addEventListener("change", () => { audio.playbackRate = Number(speed.value); });
+  seek.addEventListener("input", () => { seekTo(seek.valueAsNumber); renderTransport(); });
+  byId("editor-rewind").addEventListener("click", () => seekTo(audio.currentTime - 5));
+  byId("editor-forward").addEventListener("click", () => seekTo(audio.currentTime + 5));
+  jump.addEventListener("click", () => seekTo((rows[activeLine()].milliseconds + lyricOffset) / 1000));
+  earlier.addEventListener("click", () => setTime(Math.max(0, rows[activeLine()].milliseconds - 100), false));
+  later.addEventListener("click", () => setTime(rows[activeLine()].milliseconds + 100, false));
+  stampLine.addEventListener("click", setAtPlayhead);
+  editorLyrics.addEventListener("paste", () => {
+    selectFirstAfterPaste = !editorLyrics.value.trim() ||
+      (editorLyrics.selectionStart === 0 && editorLyrics.selectionEnd === editorLyrics.value.length);
+  });
+  editorLyrics.addEventListener("input", () => {
+    if (selectFirstAfterPaste) selectRow(0);
+    selectFirstAfterPaste = false;
+  });
+  editorLyrics.addEventListener("selectionchange", () => renderSelection(true));
+  byId("setup").addEventListener("keydown", (event) => {
+    if (event.ctrlKey && event.key === "Enter" && !event.isComposing && event.target !== query) {
+      event.preventDefault();
+      setAtPlayhead();
+    }
+  });
+  new ResizeObserver(drawTimeline).observe(wave);
+
+  function loadCaptions() {
+    editorLyrics.value = loadedLyrics = downloadedLyrics;
+    downloadedLyrics = undefined;
+    useCaptions.hidden = true;
+    updateFileLabel("lrc-name", "YouTube captions");
+    editorDirty = true;
+    youtubeStatus("Captions loaded. Review the timing and text before saving.");
+    updateSetup();
+    selectRow(0);
+  }
+
+  function importVideo(video) {
+    return runSetup("Downloading MP3 and checking for captions…", async () => {
+      const captionLanguage = language.value.trim();
+      const track = await host("youtube_download", { video_id: video.id, language: captionLanguage }, 165000);
+      const response = await fetch(track.audioPath);
+      if (!response.ok) throw new Error("Couldn’t load the downloaded audio. Try importing it again.");
+      const name = `${video.title.slice(0, 196)}.mp3`;
+      const file = new File([await response.blob()], name, { type: "audio/mpeg" });
+      audioFile = file;
+      editorDirty = true;
+      setEditorAudio(file);
+      songName.value = video.title.slice(0, 200);
+      artistName.value = (video.channel ?? "").slice(0, 200);
+      songName.dataset.autofill = artistName.dataset.autofill = "";
+      updateFileLabel("audio-name", "MP3 file", file);
+      downloadedLyrics = track.lyrics;
+      if (downloadedLyrics && !editorLyrics.value.trim()) {
+        loadCaptions();
+      } else {
+        useCaptions.hidden = !downloadedLyrics;
+        const message = downloadedLyrics ? "Captions are available for this video." : track.captionWarning ?
+          "Captions couldn’t be downloaded." : captionLanguage ? "No captions found in that language." : "";
+        youtubeStatus(`Audio imported. ${message}`.trim());
+      }
+      byId("editor-youtube").open = false;
+      sourceStatus("");
+    }, youtubeStatus);
+  }
+
+  useCaptions.addEventListener("click", () => {
+    if (!editorLyrics.value.trim() || window.confirm("Replace the lyrics in the editor with the downloaded captions?")) loadCaptions();
+  });
+  function updateYoutubeControls() {
+    search.disabled = query.disabled = busy || searching;
+    language.disabled = useCaptions.disabled = busy;
+    for (const button of searchResults.querySelectorAll("button")) button.disabled = busy || searching;
+  }
+
+  search.addEventListener("click", async () => {
+    if (!query.value.trim()) {
+      youtubeStatus("Enter a song or artist to search.", true);
+      query.focus();
+      return;
+    }
+    searching = true;
+    updateYoutubeControls();
+    youtubeStatus("Searching YouTube…");
+    try {
+      searchResults.replaceChildren();
+      const results = await host("youtube_search", { query: query.value.trim() }, 35000);
+      for (const video of results) {
+        const row = document.createElement("li");
+        const details = document.createElement("div");
+        const title = document.createElement("strong");
+        const caption = document.createElement("span");
+        details.dir = "auto";
+        title.textContent = video.title;
+        caption.textContent = [video.channel, video.duration && clock(video.duration)].filter(Boolean).join(" · ");
+        details.append(title, caption);
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "secondary";
+        button.textContent = "Import";
+        button.setAttribute("aria-label", `Import ${video.title}`);
+        button.addEventListener("click", () => importVideo(video));
+        row.append(details, button);
+        searchResults.append(row);
+      }
+      youtubeStatus(results.length ? "" : "No results. Try another song or artist.");
+    } catch (error) {
+      youtubeStatus(error.message, true);
+    } finally {
+      searching = false;
+      updateYoutubeControls();
+    }
+  });
+  query.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.isComposing) {
+      event.preventDefault();
+      search.click();
+    }
+  });
+  language.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") event.preventDefault();
+  });
+  document.addEventListener("editorstatechange", () => {
+    const saved = Boolean(editingSong);
+    byId("youtube-status").hidden = saved;
+    updateYoutubeControls();
+    updateRows();
+  });
+  updateRows();
+  renderTransport();
+}
