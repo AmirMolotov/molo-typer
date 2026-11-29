@@ -10,6 +10,9 @@
   const playButton = byId("editor-play");
   const speed = byId("editor-speed");
   const queue = byId("editor-lines");
+  const lineMenu = byId("editor-line-menu");
+  const removeTime = byId("editor-remove-time");
+  const deleteLine = byId("editor-delete-line");
   const jump = byId("editor-jump");
   const earlier = byId("editor-earlier");
   const later = byId("editor-later");
@@ -25,9 +28,14 @@
   const removeSession = byId("youtube-remove-session");
   const retry = byId("youtube-retry");
   const timestamp = /^\[(\d+):(\d+)(?:\.(\d*))?\]/;
+  const timestampPrefix = /^(?:\[\d+:\d+(?:\.\d*)?\])+/;
   let rows = [];
   let buttons = [];
   let active;
+  let cues = [];
+  let playingRow = -1;
+  let menuRow = -1;
+  let undoEdit;
   let selectedText;
   let lyricOffset = 0;
   let peaks = [];
@@ -64,6 +72,7 @@
       buttons[active]?.removeAttribute("aria-current");
       buttons[selected]?.setAttribute("aria-current", "true");
       active = selected;
+      for (const [index, button] of buttons.entries()) button.tabIndex = index === Math.max(0, active) ? 0 : -1;
     }
     if (reveal && buttons[selected]) {
       const button = buttons[selected];
@@ -85,28 +94,92 @@
     renderSelection(true);
   }
 
+  function renderPlayingLine(force = false) {
+    const cue = Number.isFinite(audio.duration) ?
+      cues.findLast(([time]) => time <= Math.round(audio.currentTime * 1000)) : undefined;
+    const current = cue?.[1] ?? -1;
+    if (playingRow === current && !force) return;
+    buttons[playingRow]?.removeAttribute("data-playing");
+    const button = buttons[current];
+    if (button) button.dataset.playing = "";
+    playingRow = current;
+    if (!button || !queue.clientHeight || lineMenu.matches(":popover-open")) return;
+    queue.style.setProperty("--follow-inset", `${queue.clientHeight / 2}px`);
+    queue.scrollTop = button.offsetTop + (button.offsetHeight - queue.clientHeight) / 2;
+  }
+
+  function showLineMenu(index, x, y) {
+    if (busy) return;
+    menuRow = index;
+    removeTime.disabled = !timestampPrefix.test(rows[index].text);
+    if (!lineMenu.matches(":popover-open")) lineMenu.showPopover();
+    lineMenu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - lineMenu.offsetWidth - 8))}px`;
+    lineMenu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - lineMenu.offsetHeight - 8))}px`;
+    (removeTime.disabled ? deleteLine : removeTime).focus({ preventScroll: true });
+  }
+
+  function editLine(remove) {
+    const row = rows[menuRow];
+    if (!row || busy) return;
+    const index = menuRow;
+    const source = editorLyrics.value;
+    const start = remove && row.end === source.length && row.start > 0 ? row.start - 1 : row.start;
+    const end = remove && row.end < source.length ? row.end + 1 : row.end;
+    const indent = source.slice(row.start, row.end).match(/^\s*/)[0];
+    const replacement = remove ? "" : indent + row.text.replace(timestampPrefix, "").trimStart();
+    lineMenu.hidePopover();
+    editorLyrics.setRangeText(replacement, start, end, "start");
+    undoEdit = { before: source, after: editorLyrics.value, selection: row.start };
+    editorDirty = true;
+    syncStatus.textContent = "";
+    sourceStatus(`${remove ? "Line deleted." : "Time removed."} Ctrl+Z to undo.`);
+    updateSetup();
+    const next = Math.min(index, rows.length - 1);
+    selectRow(next);
+    (buttons[next] ?? queue).focus({ preventScroll: true });
+  }
+
+  removeTime.addEventListener("click", () => editLine(false));
+  deleteLine.addEventListener("click", () => editLine(true));
+  lineMenu.addEventListener("toggle", ({ newState }) => {
+    if (newState === "closed" && !audio.paused) renderPlayingLine(true);
+  });
+
   function updateRows() {
     const source = editorLyrics.value;
     if (selectedText !== source) {
+      if (lineMenu.matches(":popover-open")) lineMenu.hidePopover();
       selectedText = source;
       const offsets = [...source.matchAll(/^\s*\[offset:\s*([+-]?\d+)\s*\]\s*$/gm)];
-      lyricOffset = Number(offsets.at(-1)?.[1] ?? 0);
+      const offset = Number(offsets.at(-1)?.[1] ?? 0);
+      lyricOffset = Number.isSafeInteger(offset) ? offset : 0;
       let start = 0;
       rows = [];
+      const timeline = new Map();
       for (const line of source.split("\n")) {
         const text = line.trimStart();
-        const first = text.match(timestamp);
-        const lyric = text.replace(/^(?:\[\d+:\d+(?:\.\d*)?\])+/, "").trim();
-        if (text && !/^\[[a-z]+:/i.test(text) && lyric) {
-          const rawTime = first ? Number(first[1]) * 60000 + Number(first[2]) * 1000 +
-            Number((first[3] ?? "").slice(0, 3).padEnd(3, "0")) : undefined;
+        const prefix = text.match(timestampPrefix)?.[0] ?? "";
+        const lyric = text.slice(prefix.length).trim();
+        const timestamps = [...prefix.matchAll(/\[(\d+):(\d+)(?:\.(\d*))?\]/g)].flatMap(([, minutes, seconds, fraction]) => {
+          const milliseconds = Number(minutes) * 60000 + Number(seconds) * 1000 +
+            Number((fraction ?? "").slice(0, 3).padEnd(3, "0"));
+          return Number(seconds) < 60 && Number.isSafeInteger(milliseconds) ? [milliseconds] : [];
+        });
+        const index = lyric && !/^\[[a-z]+:/i.test(text) ? rows.length : -1;
+        if (index >= 0) {
           rows.push({
             start, end: start + line.length, text, lyric,
-            milliseconds: Number.isSafeInteger(rawTime) && Number(first[2]) < 60 ? rawTime : undefined
+            milliseconds: timestamps[0]
           });
+        }
+        for (const rawTime of timestamps) {
+          const time = Math.max(0, rawTime + lyricOffset);
+          if (!timeline.has(time) || timeline.get(time) === -1) timeline.set(time, index);
         }
         start += line.length + 1;
       }
+      cues = [...timeline].sort(([first], [second]) => first - second);
+      if (!cues.length) queue.style.removeProperty("--follow-inset");
       const timed = rows.filter((row) => row.milliseconds !== undefined).length;
       byId("editor-line-count").textContent = rows.length ? `${timed} of ${rows.length} timed` : "";
       if (!rows.length) {
@@ -120,7 +193,7 @@
           const item = document.createElement("li");
           const button = document.createElement("button");
           button.type = "button";
-          button.tabIndex = -1;
+          button.tabIndex = index === 0 ? 0 : -1;
           const timing = document.createElement("span");
           timing.textContent = row.milliseconds === undefined ? "Untimed" : timeLabel(Math.max(0, row.milliseconds + lyricOffset));
           const lyric = document.createElement("span");
@@ -131,12 +204,26 @@
             selectRow(index);
             if (row.milliseconds !== undefined) seekTo((row.milliseconds + lyricOffset) / 1000);
           });
+          button.addEventListener("contextmenu", (event) => {
+            event.preventDefault();
+            const bounds = button.getBoundingClientRect();
+            showLineMenu(index, event.clientX || bounds.left, event.clientY || bounds.bottom);
+          });
+          button.addEventListener("keydown", (event) => {
+            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+            event.preventDefault();
+            const next = index + (event.key === "ArrowDown" ? 1 : -1);
+            selectRow(next);
+            buttons[next]?.focus({ preventScroll: true });
+          });
           item.append(button);
           return button;
         });
         queue.replaceChildren(...buttons.map((button) => button.parentElement));
       }
       active = undefined;
+      playingRow = -1;
+      renderPlayingLine(true);
     }
     renderSelection(true);
   }
@@ -145,6 +232,7 @@
     const index = activeLine();
     const row = rows[index];
     if (!row || !Number.isSafeInteger(milliseconds) || milliseconds < 0) {
+      syncStatus.classList.add("error");
       syncStatus.textContent = "This playback time comes before the LRC offset. Choose a later time.";
       return;
     }
@@ -157,6 +245,7 @@
       editorLyrics.setSelectionRange(position, position);
     }
     editorDirty = true;
+    syncStatus.classList.remove("error");
     syncStatus.textContent = "";
     sourceStatus("");
     updateSetup();
@@ -258,6 +347,7 @@
     fitWave.hidden = !loaded || zoom === 1;
     byId("editor-rewind").disabled = byId("editor-forward").disabled = !loaded;
     drawTimeline();
+    renderPlayingLine();
   }
 
   function animatePlayhead() {
@@ -278,6 +368,8 @@
     videoToRetry = undefined;
     useCaptions.hidden = true;
     syncStatus.textContent = "";
+    undoEdit = undefined;
+    queue.style.removeProperty("--follow-inset");
     youtubeStatus("");
     waveStatus.textContent = file ? "Reading waveform…" : "Load a song to see its waveform.";
     waveStatus.hidden = false;
@@ -327,6 +419,7 @@
     byId("editor-workspace").dataset.pane = pane;
     byId("editor-show-lyrics").setAttribute("aria-pressed", String(pane === "lyrics"));
     byId("editor-show-sync").setAttribute("aria-pressed", String(pane === "sync"));
+    if (pane === "sync") renderPlayingLine(true);
   }
   seek.addEventListener("wheel", (event) => {
     if (seek.disabled) return;
@@ -365,12 +458,25 @@
       (editorLyrics.selectionStart === 0 && editorLyrics.selectionEnd === editorLyrics.value.length);
   });
   editorLyrics.addEventListener("input", () => {
+    syncStatus.textContent = "";
+    undoEdit = undefined;
     if (selectFirstAfterPaste) selectRow(0);
     selectFirstAfterPaste = false;
   });
   editorLyrics.addEventListener("selectionchange", () => renderSelection(true));
   byId("setup").addEventListener("keydown", (event) => {
-    if (byId("editor-workspace").hidden || event.isComposing || event.target.closest("dialog")) return;
+    if (byId("editor-workspace").hidden || event.isComposing || event.target.closest("dialog, #editor-line-menu")) return;
+    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "z" &&
+        undoEdit?.after === editorLyrics.value) {
+      event.preventDefault();
+      editorLyrics.value = undoEdit.before;
+      editorLyrics.setSelectionRange(undoEdit.selection, undoEdit.selection);
+      undoEdit = undefined;
+      syncStatus.textContent = "";
+      sourceStatus("Line edit undone.");
+      updateSetup();
+      return;
+    }
     if (event.key === " " && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
       event.preventDefault();
       if (!event.repeat) togglePlayback();
@@ -380,6 +486,7 @@
     }
   });
   new ResizeObserver(drawTimeline).observe(wave);
+  new ResizeObserver(() => renderPlayingLine(true)).observe(queue);
 
   function loadCaptions() {
     editorLyrics.value = loadedLyrics = downloadedLyrics;
@@ -410,8 +517,8 @@
           needsSession = true;
           sessionDetails.open = true;
           throw new Error(sessionFile || browser ?
-            "YouTube still requires sign-in. Try a browser signed in to YouTube or choose a fresh cookies.txt file." :
-            "YouTube requires sign-in. Select a browser where you’re signed in and retry.");
+            "YouTube still requires sign-in. Retry with a signed-in browser or open a local MP3 and use Find lyrics." :
+            "YouTube requires sign-in. Select a signed-in browser and retry, or open a local MP3 and use Find lyrics.");
         }
         throw error;
       }

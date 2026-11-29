@@ -115,6 +115,10 @@ fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
             include_bytes!("../ui/lyric-editor.js"),
             "text/javascript; charset=utf-8",
         ),
+        "/lyrics-lookup.js" => (
+            include_bytes!("../ui/lyrics-lookup.js"),
+            "text/javascript; charset=utf-8",
+        ),
         "/bundles.js" => (
             include_bytes!("../ui/bundles.js"),
             "text/javascript; charset=utf-8",

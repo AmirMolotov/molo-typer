@@ -3,13 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' blob:; media-src blob:; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://lrclib.net; style-src 'self'; script-src 'self'; img-src 'self' blob:; media-src blob:; object-src 'none'; base-uri 'none'">
   <title>Molo Typer</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/jsmediatags.min.js" defer></script>
   <script src="/bundles.js" defer></script>
   <script src="/app.js" defer></script>
   <script src="/lyric-editor.js" defer></script>
+  <script src="/lyrics-lookup.js" defer></script>
 </head>
 <body>
   <header class="topbar" id="topbar" hidden>
@@ -161,7 +162,10 @@
           <div class="editor-text">
             <div class="editor-sync-heading">
               <label for="editor-lyrics">Lyrics <span id="editor-language-summary"></span></label>
-              <label class="file-control"><input id="lrc" type="file" accept=".lrc,.txt" aria-label="Choose LRC or text file"><span>Import lyrics</span></label>
+              <div class="editor-lyric-actions">
+                <button id="editor-find-lyrics" class="secondary" type="button">Find lyrics</button>
+                <label class="file-control"><input id="lrc" type="file" accept=".lrc,.txt" aria-label="Choose LRC or text file"><span>Import lyrics</span></label>
+              </div>
             </div>
             <p id="editor-help">Paste one lyric per line. Use Shift+Space to type a space.</p>
             <textarea id="editor-lyrics" rows="9" spellcheck="false" aria-describedby="editor-help" placeholder="Paste your lyrics here"></textarea>
@@ -172,15 +176,19 @@
               <h2>Sync lines</h2>
               <span id="editor-line-count" role="status"></span>
             </div>
-            <p id="editor-sync-help">Space plays or pauses. Ctrl+Enter sets the time and advances.</p>
-            <ol id="editor-lines" aria-label="Lyric lines to sync"></ol>
+            <p id="editor-sync-help">Space to play or pause. Ctrl+Enter to sync.</p>
+            <ol id="editor-lines" tabindex="-1" aria-label="Lyric lines to sync"></ol>
+            <div id="editor-line-menu" popover aria-label="Lyric line actions" role="group">
+              <button id="editor-remove-time" class="subtle" type="button">Remove time</button>
+              <button id="editor-delete-line" class="subtle" type="button">Delete line</button>
+            </div>
             <div class="editor-sync-actions" role="group" aria-label="Line timing">
               <button id="stamp-line" class="primary" type="button" aria-keyshortcuts="Control+Enter" disabled>Set time &amp; next</button>
               <button id="editor-jump" class="secondary" type="button" disabled>Go to time</button>
               <button id="editor-earlier" class="subtle" type="button" aria-label="Move line 100 milliseconds earlier" disabled>−0.1s</button>
               <button id="editor-later" class="subtle" type="button" aria-label="Move line 100 milliseconds later" disabled>+0.1s</button>
             </div>
-            <p id="editor-sync-status" class="source-status error" role="status"></p>
+            <p id="editor-sync-status" class="source-status" role="status"></p>
           </div>
         </div>
         <div class="editor-actions">
@@ -209,6 +217,19 @@
         <div class="modal-actions">
           <button id="editor-close-details" class="primary" type="button">Done</button>
         </div>
+        </dialog>
+        <dialog id="lyrics-lookup" class="modal" aria-labelledby="lyrics-lookup-title">
+          <h2 id="lyrics-lookup-title">Find lyrics</h2>
+          <div class="track-fields">
+            <label>Song title <input id="lyrics-lookup-track" type="search" maxlength="200" dir="auto"></label>
+            <label>Artist <input id="lyrics-lookup-artist" type="search" maxlength="200" dir="auto"></label>
+          </div>
+          <div class="modal-actions">
+            <button id="lyrics-lookup-close" class="secondary" type="button">Close</button>
+            <button id="lyrics-lookup-search" class="primary" type="button">Search LRCLIB</button>
+          </div>
+          <p id="lyrics-lookup-status" class="source-status" role="status"></p>
+          <ul id="lyrics-lookup-results" aria-label="Lyrics search results"></ul>
         </dialog>
         <p id="source-status" class="source-status" role="status"></p>
       </form>

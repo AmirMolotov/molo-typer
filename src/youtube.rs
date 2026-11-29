@@ -295,7 +295,7 @@ pub fn download(
             "--max-filesize",
             "40M",
             "-f",
-            "bestaudio",
+            "bestaudio/best",
             "--extract-audio",
             "--audio-format",
             "mp3",

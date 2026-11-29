@@ -26,6 +26,10 @@ Open **Lyric Editor** and choose a local MP3, a YouTube result, or a saved song.
 
 Paste the whole song or import an LRC or plain-text file. Press **Space** to play or pause in the workspace, **Shift+Space** to type a space in the lyrics box, and **Ctrl+Enter** to set the current line’s time and advance. Use **−0.1s** and **+0.1s** to fine-tune a timestamp. **Save & export LRC** saves the lyrics to the library and writes an `.lrc` file to a location you choose.
 
+During playback, the current timed line is highlighted and centered in **Sync lines**. Right-click a line to choose **Remove time** or **Delete line**. Press **Ctrl+Z** immediately after either action to undo it.
+
+After opening a local MP3, choose **Find lyrics** to search [LRCLIB](https://lrclib.net/docs) by title and artist. Pick the version that matches your recording. Timed results load into the sync list and plain results can be timed in the editor.
+
 Use **Song details** to label lyrics in one or more languages (for example, `en, fa`). The labels appear in the library and carry over in song bundles. Lyrics loaded from YouTube captions are labeled automatically.
 
 Choose **Find a song on YouTube**, search by song or artist, then choose **Import** beside a result. This requires [yt-dlp](https://github.com/yt-dlp/yt-dlp#installation), `ffmpeg`, and `ffprobe` on PATH. Available captions for the selected language can be converted to LRC. Leave the language blank for MP3 only.
