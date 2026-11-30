@@ -169,4 +169,5 @@ function renderMemoryResults(track, reviews, milliseconds) {
   byId("memory-summary").textContent = `${number.format(correct)} of ${number.format(total)} words correct. Extra words count in the total.`;
   byId("recall-time").textContent = `Active time ${finishTime(milliseconds)} · Correction replays excluded`;
   byId("memory-review").replaceChildren(list);
+  return correct / total;
 }

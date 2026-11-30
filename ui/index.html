@@ -10,6 +10,7 @@
   <script src="/bundles.js" defer></script>
   <script src="/app.js" defer></script>
   <script src="/memory.js" defer></script>
+  <script src="/history.js" defer></script>
   <script src="/lyric-editor.js" defer></script>
   <script src="/lyrics-lookup.js" defer></script>
   <script src="/song-details.js" defer></script>
@@ -30,6 +31,7 @@
           <button type="button" class="menu-action menu-play" id="open-library"><span class="play-icon" aria-hidden="true"></span> Play a song</button>
           <button type="button" class="menu-action" id="menu-manager"><span class="library-icon" aria-hidden="true"></span> Library</button>
           <button type="button" class="menu-action" id="open-setup"><span class="plus-icon" aria-hidden="true"></span> Lyric Editor</button>
+          <button type="button" class="menu-action" id="open-history"><span class="history-icon" aria-hidden="true"></span> History</button>
         </nav>
       </div>
       <div class="menu-art" aria-hidden="true">
@@ -52,6 +54,7 @@
         </fieldset>
         <div class="library-toolbar-actions">
           <button type="button" class="secondary" id="open-manager">Library</button>
+          <button type="button" class="secondary" id="library-history">History</button>
           <button type="button" class="secondary" id="library-add">Add a song</button>
         </div>
       </div>
@@ -276,6 +279,16 @@
       <ul id="listen-lyrics" aria-label="Timed lyrics"></ul>
     </section>
 
+    <section class="history" id="history" aria-labelledby="history-title" hidden>
+      <h1 id="history-title" tabindex="-1">History</h1>
+      <div class="history-toolbar">
+        <label for="history-song">Song <select id="history-song"><option value="">All songs</option></select></label>
+        <button id="clear-history" class="secondary" type="button" disabled>Clear history</button>
+      </div>
+      <p id="history-status" class="source-status" role="status"></p>
+      <div id="history-runs"></div>
+    </section>
+
     <div id="session" hidden>
     <div class="intro">
       <div>
@@ -311,6 +324,7 @@
         <div><span>Clean streak</span><strong id="streak">0</strong></div>
         <div title="Correct characters per minute, divided by five"><span>WPM</span><strong id="wpm-value">—</strong></div>
         <div><span id="best-label">Best · Normal</span><strong id="best">—</strong></div>
+        <p id="reward" class="reward" role="status" aria-atomic="true"></p>
       </div>
 
       <div class="practice">
@@ -327,7 +341,6 @@
         </div>
         <div class="practice-footer">
           <div class="feedback">
-            <p id="reward" class="reward" role="status"></p>
             <p id="status" class="status" role="status"></p>
           </div>
           <button id="replay" class="subtle replay" type="button" disabled>
@@ -355,6 +368,14 @@
     <form method="dialog" class="modal-actions">
       <button id="cancel-delete" class="secondary" type="submit" value="cancel" autofocus>Cancel</button>
       <button id="accept-delete" class="primary danger" type="submit" value="delete">Delete</button>
+    </form>
+  </dialog>
+  <dialog id="confirm-clear-history" class="modal" aria-labelledby="clear-history-title" aria-describedby="clear-history-detail">
+    <h2 id="clear-history-title"></h2>
+    <p id="clear-history-detail">This permanently deletes the selected run history and saved answers. Your songs and leaderboard records are kept.</p>
+    <form method="dialog" class="modal-actions">
+      <button class="secondary" type="submit" value="cancel" autofocus>Cancel</button>
+      <button class="primary danger" type="submit" value="clear">Clear history</button>
     </form>
   </dialog>
   <dialog id="results" class="modal results" aria-labelledby="results-title" aria-describedby="results-track">

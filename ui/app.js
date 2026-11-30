@@ -55,10 +55,11 @@ const difficulties = {
   hard: { label: "Hard", key: "hard-v3", detail: "Match the lyric’s original capitalization." }
 };
 const playModes = {
-  standard: { title: "Play", detail: "The next clip starts as soon as you match the lyric." },
-  memory: { title: "Memory mode", detail: "Start typing while the lyric is visible. Keep going after it disappears." },
-  listen: { title: "Listen mode", detail: "Listen and type at the same time. Press Enter when you’re ready for the next clip." }
+  standard: { name: "Standard", title: "Play", detail: "The next clip starts as soon as you match the lyric." },
+  memory: { name: "Memory", title: "Memory mode", detail: "Start typing while the lyric is visible. Keep going after it disappears." },
+  listen: { name: "Listen", title: "Listen mode", detail: "Listen and type at the same time. Press Enter when you’re ready for the next clip." }
 };
+const modeName = (mode) => playModes[mode].name;
 const number = new Intl.NumberFormat();
 const percentage = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
 const finishDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -144,7 +145,8 @@ function renderSongTime(prefix, position, duration) {
 function showPage(page) {
   if (page !== "listen") stopListening();
   if (page !== "setup") editorAudio.pause();
-  for (const id of ["menu", "song-library", "library-manager", "setup", "listen", "session"]) byId(id).hidden = id !== page;
+  if (page !== "history" && !byId("history").hidden) leaveHistory();
+  for (const id of ["menu", "song-library", "library-manager", "setup", "listen", "history", "session"]) byId(id).hidden = id !== page;
   byId("topbar").hidden = page === "menu";
   if (page === "library-manager") renderLibraryManager();
   window.scrollTo(0, 0);
@@ -209,7 +211,7 @@ function sourceStatus(message, error = false) {
 function animateFeedback(element, keyframes, duration) {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   for (const animation of element.getAnimations()) animation.cancel();
-  element.animate(keyframes, { duration, easing: "cubic-bezier(.16, 1, .3, 1)" });
+  return element.animate(keyframes, { duration, easing: "cubic-bezier(.16, 1, .3, 1)" });
 }
 
 function renderStats(current = false) {
@@ -226,7 +228,7 @@ function renderStats(current = false) {
 function resetRun() {
   index = 0;
   complete = false;
-  runStats = { score: 0, streak: 0, characters: 0, milliseconds: 0, misses: 0, inputs: 0, clean: 0, started: performance.now() };
+  runStats = { score: 0, streak: 0, characters: 0, milliseconds: 0, misses: 0, inputs: 0, clean: 0, mistakes: [], started: performance.now() };
   if (recallMode()) runStats.reviews = [];
   byId("recall-feedback-summary").textContent = "";
   byId("recall-feedback-detail").replaceChildren();
@@ -440,7 +442,7 @@ function showChunk() {
     return line;
   }));
   upcoming.hidden = !upcoming.childElementCount;
-  clipStats = { prefix: 0, mistake: false, timingOpen: true, input: [] };
+  clipStats = { prefix: 0, mistake: false, timingOpen: true, input: [], wrongAnswers: [] };
   waveform = measureWave();
   lyric.classList.remove("complete");
   typing.value = "";
@@ -505,6 +507,7 @@ function submitRecallLine() {
     advanceRecall();
     return;
   }
+  rememberMistake([typing.value]);
   clearTimeout(previewTimer);
   stop();
   clipStats.correcting = true;
@@ -532,9 +535,19 @@ function advanceRecall() {
   clearTimeout(previewTimer);
   stop();
   finishTrackUI();
-  renderMemoryResults(session, runStats.reviews, runStats.milliseconds);
-  status("Track complete. Review your answers.");
+  const accuracy = renderMemoryResults(session, runStats.reviews, runStats.milliseconds);
+  const finish = { score: accuracy, time: Math.round(runStats.milliseconds), date: Date.now() };
+  const message = "Track complete. Review your answers.";
+  status(message);
+  byId("results-status").textContent = "";
+  byId("results-status").classList.remove("error");
   showResults();
+  recordFinish(session, runStats, finish, message);
+}
+
+function rememberMistake(answers) {
+  const { lyric: expected, start, end } = chunk();
+  runStats.mistakes.push({ index, start, end, expected, answers });
 }
 
 function advance() {
@@ -543,7 +556,7 @@ function advance() {
   if (!clipStats.mistake) {
     runStats.clean++;
     runStats.streak++;
-  }
+  } else rememberMistake(clipStats.wrongAnswers);
   const cleanBonus = 15 * Math.min(runStats.streak, 5);
   const tempoBonus = clipStats.timingOpen && clipStats.early ? 25 : 0;
   const points = 100 + cleanBonus + tempoBonus;
@@ -553,14 +566,25 @@ function advance() {
   const bonuses = [];
   if (cleanBonus) bonuses.push(`+${cleanBonus} clean streak`);
   if (tempoBonus) bonuses.push(`+${tempoBonus} before the pause`);
+  const award = document.createElement("span");
+  award.className = "reward-award";
   const earned = document.createElement("strong");
-  earned.textContent = `+${points} points`;
-  reward.replaceChildren(earned, bonuses.length ? ` · ${bonuses.join(" · ")}` : "");
-  animateFeedback(reward, [
-    { transform: "translateY(16px)", opacity: .35 },
-    { transform: "translateY(-4px)", opacity: 1, offset: .45 },
+  earned.textContent = `+${number.format(points)}`;
+  award.append(earned, " pts");
+  const breakdown = document.createElement("span");
+  breakdown.className = "reward-breakdown";
+  breakdown.textContent = bonuses.join(" · ");
+  reward.replaceChildren(award, breakdown);
+  const awardAnimation = animateFeedback(earned, [
+    { transform: "translateY(14px) scale(.62) rotate(-8deg)", opacity: .35, filter: "blur(2px)" },
+    { transform: "translateY(-4px) scale(1.23) rotate(3deg)", opacity: 1, filter: "blur(0)", offset: .48 },
+    { transform: "translateY(0) scale(1) rotate(0)", opacity: 1, filter: "blur(0)" }
+  ], 520);
+  animateFeedback(breakdown, [
+    { transform: "translateY(5px)", opacity: 0 },
+    { transform: "translateY(5px)", opacity: 0, offset: .24 },
     { transform: "translateY(0)", opacity: 1 }
-  ], 680);
+  ], 420);
   animateFeedback(byId("score"), [
     { transform: "scale(1.52)", color: "var(--success)" },
     { transform: "scale(1)", color: "var(--accent)" }
@@ -584,8 +608,14 @@ function advance() {
   byId("results-clean").textContent = `${runStats.clean} / ${session.chunks.length}`;
   byId("results-status").textContent = "";
   byId("results-status").classList.remove("error");
-  showResults();
-  recordFinish(session, runStats, finish, result);
+  const track = session;
+  const stats = runStats;
+  if (awardAnimation) {
+    awardAnimation.finished.then(() => {
+      if (session === track && runStats === stats && !stats.resultsShown) showResults();
+    }).catch(() => {});
+  } else showResults();
+  recordFinish(track, stats, finish, result);
 }
 
 function finishTrackUI() {
@@ -607,7 +637,8 @@ function finishTrackUI() {
 }
 
 function showResults() {
-  byId("practice-results").hidden = byId("results-status").hidden = recallMode();
+  runStats.resultsShown = true;
+  byId("practice-results").hidden = recallMode();
   byId("memory-results").hidden = !recallMode();
   byId("results-score-label").textContent = recallMode() ? "Word accuracy" : "Score";
   results.showModal();
@@ -643,6 +674,7 @@ async function typed() {
   clipStats.started ??= now;
   const segments = Array.from(segmenter.segment(typing.value));
   const input = segments.map(({ segment }) => segment.normalize("NFC"));
+  const previousLength = clipStats.input.length;
   countInput(input);
   let prefix = 0;
   while (prefix < input.length && prefix < expected.length && input[prefix] === expected[prefix]) prefix++;
@@ -652,6 +684,9 @@ async function typed() {
   paintLyric(prefix, mistake);
   if (mistake) {
     clipStats.mistake = true;
+    if (clipStats.wrongAnswer === undefined || input.length >= previousLength) {
+      clipStats.wrongAnswer = typing.value;
+    }
     runStats.streak = 0;
     if (typing.getAttribute("aria-invalid") !== "true") {
       animateFeedback(lyric, [
@@ -662,6 +697,9 @@ async function typed() {
         { transform: "translateX(0)" }
       ], 430);
     }
+  } else if (clipStats.wrongAnswer !== undefined) {
+    clipStats.wrongAnswers.push(clipStats.wrongAnswer);
+    clipStats.wrongAnswer = undefined;
   }
   typing.setAttribute("aria-invalid", String(mistake));
   renderStats(true);
@@ -693,7 +731,7 @@ function updateSetup() {
   editorLanguages.disabled = byId("editor-open-details").disabled = busy;
   difficultyField.disabled = busy;
   song.disabled = lrc.disabled = cover.disabled = removeCover.disabled = songName.disabled = artistName.disabled = busy;
-  byId("change").disabled = byId("library-add").disabled = byId("open-manager").disabled = busy;
+  byId("change").disabled = byId("library-add").disabled = byId("open-manager").disabled = byId("library-history").disabled = busy;
   byId("listen-play-track").disabled = byId("listen-back").disabled = busy;
   for (const button of library.querySelectorAll("button")) button.disabled = busy;
   importBundles.disabled = managerBack.disabled = byId("manager-add").disabled = busy;
@@ -973,11 +1011,15 @@ function deleteSelectedSongs() {
 
     const message = `Deleted ${number.format(ids.size)} ${ids.size === 1 ? "song" : "songs"}.`;
     try {
-      await libraryRequest("readwrite", (store) => {
-        for (const id of ids) store.delete(id);
-      }, "scores");
+      await libraryRequest("readwrite", (store, transaction) => {
+        const history = transaction.objectStore("history");
+        for (const id of ids) {
+          store.delete(id);
+          deleteHistoryEntries(history, id);
+        }
+      }, "scores", ["history"]);
     } catch {
-      managerStatus(`${message} Score cleanup couldn’t be completed.`, true);
+      managerStatus(`${message} Score and history cleanup couldn’t be completed.`, true);
       return;
     }
     managerStatus(message);
@@ -1084,29 +1126,50 @@ function openListen(entry) {
 }
 
 function openLibrary(storeName) {
-  if (!libraryConnections.has(storeName)) {
-    const songs = storeName === "songs";
-    libraryConnections.set(storeName, new Promise((resolve, reject) => {
-      const request = indexedDB.open(songs ? "molo-typer-library" : "molo-typer-scores", 1);
-      request.onupgradeneeded = () => request.result.createObjectStore(storeName, songs ?
-        { keyPath: "id", autoIncrement: true } : { keyPath: "songId" });
-      request.onsuccess = () => resolve(request.result);
+  const songs = storeName === "songs";
+  const name = songs ? "molo-typer-library" : "molo-typer-scores";
+  if (!libraryConnections.has(name)) {
+    libraryConnections.set(name, new Promise((resolve, reject) => {
+      const request = indexedDB.open(name, songs ? 1 : 2);
+      let blocked = false;
+      request.onupgradeneeded = ({ oldVersion }) => {
+        const database = request.result;
+        if (songs) database.createObjectStore("songs", { keyPath: "id", autoIncrement: true });
+        else {
+          if (!oldVersion) database.createObjectStore("scores", { keyPath: "songId" });
+          database.createObjectStore("history", { keyPath: "id", autoIncrement: true }).createIndex("songId", "songId");
+        }
+      };
+      request.onblocked = () => {
+        blocked = true;
+        libraryConnections.delete(name);
+        reject(new Error("Close any older Molo Typer windows, then try again."));
+      };
+      request.onsuccess = () => {
+        const database = request.result;
+        database.onversionchange = () => {
+          database.close();
+          libraryConnections.delete(name);
+        };
+        if (blocked) database.close();
+        else resolve(database);
+      };
       request.onerror = () => {
-        libraryConnections.delete(storeName);
+        if (!blocked) libraryConnections.delete(name);
         reject(request.error);
       };
     }));
   }
-  return libraryConnections.get(storeName);
+  return libraryConnections.get(name);
 }
 
-async function libraryRequest(mode, action, storeName = "songs") {
+async function libraryRequest(mode, action, storeName = "songs", additionalStores = []) {
   const database = await openLibrary(storeName);
   return new Promise((resolve, reject) => {
-    const transaction = database.transaction(storeName, mode);
+    const transaction = database.transaction([storeName, ...additionalStores], mode);
     let request;
     try {
-      request = action(transaction.objectStore(storeName));
+      request = action(transaction.objectStore(storeName), transaction);
     } catch (error) {
       transaction.abort();
       reject(error);
@@ -1119,6 +1182,8 @@ async function libraryRequest(mode, action, storeName = "songs") {
 
 function renderLibrary() {
   const expanded = new Set(Array.from(library.querySelectorAll("details[open]"), (details) => details.dataset.song));
+  const boardModes = new Map(Array.from(library.querySelectorAll(".leaderboards"), (details) =>
+    [details.dataset.song, details.querySelector("select").value]));
   library.replaceChildren();
   const difficulty = selectedDifficulty();
   for (const entry of savedSongs) {
@@ -1139,7 +1204,7 @@ function renderLibrary() {
     const record = leaderboardRecords.get(entry.id);
     const score = record?.best?.[difficulties[difficulty].key];
     best.className = "library-best";
-    best.textContent = `Best · ${difficulties[difficulty].label} · ${score === undefined ? "—" : `${number.format(score)} pts`}`;
+    best.textContent = `Standard best · ${difficulties[difficulty].label} · ${score === undefined ? "—" : `${number.format(score)} pts`}`;
     info.className = "library-info";
     info.dir = "auto";
     info.append(title, artist, best);
@@ -1160,7 +1225,7 @@ function renderLibrary() {
     actions.append(listen, button);
     trackRow.className = "library-row";
     trackRow.append(artwork, info, actions);
-    row.append(trackRow, renderLeaderboards(entry.id, record, difficulty, expanded.has(String(entry.id))));
+    row.append(trackRow, renderLeaderboards(entry.id, record, difficulty, expanded.has(String(entry.id)), boardModes.get(String(entry.id))));
     library.append(row);
   }
   updateSetup();
@@ -1171,21 +1236,42 @@ function rankRuns(runs, byTime) {
     b.score - a.score || a.time - b.time) || a.date - b.date).slice(0, 5);
 }
 
-function renderLeaderboards(id, record, difficulty, expanded) {
+function leaderboardKey(mode, difficulty) {
+  const key = difficulties[difficulty].key;
+  return mode === "standard" ? key : `${mode}:${key}`;
+}
+
+function renderLeaderboards(id, record, difficulty, expanded, selectedMode = "standard") {
   const details = document.createElement("details");
   details.className = "leaderboards";
   details.dataset.song = id;
   details.open = expanded;
   const summary = document.createElement("summary");
   summary.textContent = "Leaderboards";
-  details.append(summary);
-  const runs = record?.runs?.[difficulties[difficulty].key] ?? [];
-  if (runs.length) details.append(leaderboardGrid(runs));
-  else {
-    const empty = document.createElement("p");
-    empty.textContent = "Finish a run on this difficulty to rank here.";
-    details.append(empty);
-  }
+  const modePicker = document.createElement("select");
+  modePicker.setAttribute("aria-label", "Leaderboard mode");
+  for (const mode of ["standard", "memory", "listen"]) modePicker.add(new Option(modeName(mode), mode));
+  modePicker.value = selectedMode;
+  const content = document.createElement("div");
+  const renderBoard = () => {
+    const mode = modePicker.value;
+    const runs = record?.runs?.[leaderboardKey(mode, difficulty)] ?? [];
+    content.replaceChildren();
+    if (runs.length) content.append(leaderboardGrid(runs, mode));
+    else {
+      const empty = document.createElement("p");
+      empty.textContent = `Finish a ${modeName(mode)} run on ${difficulties[difficulty].label} to rank here.`;
+      content.append(empty);
+    }
+    if (mode === "standard") appendPreviousBoards(content, record, difficulty);
+  };
+  modePicker.addEventListener("change", renderBoard);
+  renderBoard();
+  details.append(summary, modePicker, content);
+  return details;
+}
+
+function appendPreviousBoards(container, record, difficulty) {
   const previousModes = {
     easy: [["easy", "Easy · original"]],
     normal: [["normal-v3", "Normal · included parentheses"], ["normal-v2", "Normal · wait for clip end"], ["normal", "Normal · original"]],
@@ -1197,28 +1283,27 @@ function renderLeaderboards(id, record, difficulty, expanded) {
     if (!previousRuns.length && best === undefined) continue;
     const label = document.createElement("p");
     label.textContent = `Previous rules · ${name}${best === undefined ? "" : ` · Best ${number.format(best)} pts`}`;
-    details.append(label);
-    if (previousRuns.length) details.append(leaderboardGrid(previousRuns));
+    container.append(label);
+    if (previousRuns.length) container.append(leaderboardGrid(previousRuns));
   }
-  return details;
 }
 
-function leaderboardGrid(runs) {
+function leaderboardGrid(runs, mode = "standard") {
   const boards = document.createElement("div");
   boards.className = "leaderboard-grid";
   for (const byTime of [false, true]) {
     const section = document.createElement("section");
     const heading = document.createElement("h3");
     const list = document.createElement("ol");
-    heading.textContent = byTime ? "Fastest finish" : "Highest score";
+    heading.textContent = byTime ? "Fastest finish" : mode === "standard" ? "Highest score" : "Highest word accuracy";
     for (const run of rankRuns(runs, byTime)) {
       const item = document.createElement("li");
-      const points = `${number.format(run.score)} pts`;
+      const score = mode === "standard" ? `${number.format(run.score)} pts` : percentage.format(run.score);
       const time = finishTime(run.time);
       const primary = document.createElement("strong");
       const secondary = document.createElement("span");
-      primary.textContent = byTime ? time : points;
-      secondary.textContent = byTime ? points : time;
+      primary.textContent = byTime ? time : score;
+      secondary.textContent = byTime ? score : time;
       item.title = finishDate.format(run.date);
       item.append(primary, secondary);
       list.append(item);
@@ -1242,6 +1327,7 @@ async function refreshLibrary() {
     }
     renderLibrary();
     if (!byId("library-manager").hidden) renderLibraryManager();
+    if (!byId("history").hidden) loadHistory();
     return true;
   } catch {
     libraryStatus("Saved songs couldn’t be loaded.", true);
@@ -1251,10 +1337,14 @@ async function refreshLibrary() {
 
 async function recordFinish(track, stats, finish, result) {
   try {
-    const key = difficulties[track.difficulty].key;
+    const key = leaderboardKey(track.mode, track.difficulty);
     let previous;
     let updated;
-    await libraryRequest("readwrite", (store) => {
+    await libraryRequest("readwrite", (store, transaction) => {
+      transaction.objectStore("history").add({
+        ...finish, songId: track.id, title: track.title, mode: track.mode,
+        difficulty: track.difficulty, mistakes: stats.mistakes
+      });
       const request = store.get(track.id);
       request.onsuccess = () => {
         previous = request.result;
@@ -1270,17 +1360,19 @@ async function recordFinish(track, stats, finish, result) {
         store.put(updated);
       };
       return request;
-    }, "scores");
-    const personalBest = finish.score > (previous?.best?.[key] ?? 0);
+    }, "scores", ["history"]);
+    const personalBest = finish.score > (previous?.best?.[key] ?? -Infinity);
     const fastest = rankRuns(previous?.runs?.[key] ?? [], true)[0];
     const personalFastest = !fastest || finish.time < fastest.time;
     leaderboardRecords.set(track.id, updated);
     renderLibrary();
+    if (!byId("history").hidden) loadHistory();
     if (session === track) {
-      renderStats(!complete);
+      if (track.mode === "standard") renderStats(!complete);
       if (complete && runStats === stats && (personalBest || personalFastest)) {
-        const summary = personalBest && personalFastest ? "best score and fastest finish" : personalBest ? "best score" : "fastest finish";
-        const record = `New ${difficulties[track.difficulty].label} ${summary}!`;
+        const scoreLabel = track.mode === "standard" ? "best score" : "best word accuracy";
+        const summary = personalBest && personalFastest ? `${scoreLabel} and fastest finish` : personalBest ? scoreLabel : "fastest finish";
+        const record = `New ${modeName(track.mode)} · ${difficulties[track.difficulty].label} ${summary}!`;
         status(`${result} ${record}`);
         byId("results-status").textContent = record;
       }
@@ -1617,6 +1709,8 @@ listenAudio.addEventListener("play", () => {
   listenStatus("");
 });
 byId("open-library").addEventListener("click", () => showPage("song-library"));
+byId("open-history").addEventListener("click", () => openHistory());
+byId("library-history").addEventListener("click", () => openHistory());
 byId("menu-manager").addEventListener("click", () => openManager("menu"));
 byId("open-setup").addEventListener("click", () => openEditor("menu"));
 byId("library-add").addEventListener("click", () => openEditor("song-library"));

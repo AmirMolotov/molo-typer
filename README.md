@@ -24,7 +24,13 @@ In **Memory**, start typing as soon as the lyric and audio begin. You can keep t
 
 If a submission has any mistakes, the app replays the full lyric’s audio while showing the comparison, then advances automatically. The active time shown at the end excludes these correction replays.
 
-After the final line, the review shows the expected and typed lyrics using the selected difficulty’s rules. Missing text is struck through, extra text is underlined, and changed words highlight the differing characters. Word accuracy divides the number of correct words by the total of correct, changed, missing, and extra words. Practice leaderboards rank standard runs.
+After the final line, the review shows the expected and typed lyrics using the selected difficulty’s rules. Missing text is struck through, extra text is underlined, and changed words highlight the differing characters. Word accuracy divides the number of correct words by the total of correct, changed, missing, and extra words.
+
+## History
+
+Open **History** from the main menu or Song select. Filter by song or view all songs. Expand a run to see its missed clips, the expected lyrics, and the answers you typed. **Play clip** replays that part of the song. Standard saves the incorrect text from each attempt you corrected.
+
+Use **Clear song history** to erase the selected song’s history, or **Clear all history** to erase every run and saved answer. The audio, lyrics, and leaderboard records stay in your library. History begins with runs completed in the version that introduced it.
 
 ## Manage your library
 
@@ -58,7 +64,7 @@ Each completed clip earns 100 points. A clean clip earns 15 extra points per con
 
 Misses count newly entered characters that differ from the lyric at that position. Corrections leave earlier misses in the run total. Accuracy is the percentage of newly entered characters that matched.
 
-Open **Leaderboards** under a saved song to see the top five scores and five fastest finishes for the selected difficulty. Finish time runs from the start of the first clip until the last lyric is complete. It includes playback, pauses, replays, and corrections. The leaderboards keep completed runs locally. Runs recorded under the old difficulty rules appear under **Previous rules**.
+Open **Leaderboards** under a saved song, then choose **Standard**, **Memory**, or **Listen**. Each board uses the selected difficulty. Standard ranks points and finish time. Memory and Listen rank word accuracy and active time, with automatic correction replays excluded. Each board shows the best five and fastest five completed runs. Standard results recorded under earlier difficulty rules appear under **Previous rules**.
 
 ## LRC format
 
