@@ -18,14 +18,6 @@ From the project folder, run `cargo run` with Rust 1.88 or newer, the Windows C+
 
 The library stores your audio, lyrics, and optional cover art in the app’s local WebView2 profile at `%LOCALAPPDATA%\Molo Typer\WebView2`. Cover art can be PNG, JPEG, WebP, or GIF. MP3 tag detection uses [jsmediatags](https://github.com/aadsm/jsmediatags) under the BSD 3-Clause license.
 
-## Watch YouTube
-
-Choose **Watch YouTube** from the main menu, paste a video link, and select **Load video**. Press Play in the embedded YouTube player. YouTube playback requires an internet connection and a video that allows embedding.
-
-If YouTube asks you to sign in or blocks playback in the app, choose **Open in browser** to watch through YouTube. Synced lyrics follow playback inside Molo Typer.
-
-Select **Choose LRC** to pair the video with a local timed lyrics file. The lyrics highlight beside the video as it plays, and selecting a line jumps to its timestamp. Use **Remove** to watch without lyrics.
-
 ## Manage your library
 
 Open **Library** from the main menu or Song select to see your songs, artists, and dates added. Songs saved before date tracking show **Unknown**.

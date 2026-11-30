@@ -87,8 +87,6 @@ main:has(#setup:not([hidden])) { min-height: 0; padding-block: 10px 12px; }
 .plus-icon::after { rotate: 90deg; }
 .library-icon { position: relative; width: 14px; height: 14px; border: 1.5px solid currentColor; border-radius: 2px; }
 .library-icon::after { content: ""; position: absolute; inset: 3px 2px; border-block: 1.5px solid currentColor; }
-.video-icon { position: relative; flex: none; width: 16px; height: 12px; border: 1.5px solid currentColor; border-radius: 3px; }
-.video-icon::after { content: ""; position: absolute; inset-block-start: 2px; inset-inline-start: 5px; border-block: 3px solid transparent; border-inline-start: 4px solid currentColor; }
 .menu-art { position: relative; display: grid; place-items: center; min-width: 0; padding: 24px 0; pointer-events: none; }
 .menu-record {
   width: min(100%, 455px);
@@ -406,7 +404,7 @@ main:has(#setup:not([hidden])) { min-height: 0; padding-block: 10px 12px; }
 #listen-volume:focus-visible, #listen-seek:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 #listen-status { margin-top: 10px; }
 #listen-status:empty, #results-status:empty { display: none; }
-.timed-lyrics {
+#listen-lyrics {
   position: relative;
   max-height: min(55svh, 460px);
   overflow: auto;
@@ -416,7 +414,7 @@ main:has(#setup:not([hidden])) { min-height: 0; padding-block: 10px 12px; }
   list-style: none;
   scrollbar-color: var(--line) var(--background);
 }
-.timed-lyrics button {
+#listen-lyrics button {
   display: grid;
   grid-template-columns: 4ch minmax(0, 1fr);
   gap: 14px;
@@ -429,33 +427,11 @@ main:has(#setup:not([hidden])) { min-height: 0; padding-block: 10px 12px; }
   color: var(--muted);
   text-align: start;
 }
-.timed-lyrics button span:first-child { font: 600 .75rem/1.5 "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
-.timed-lyrics button span:last-child { font: 700 1.2rem/1.3 Barlow, sans-serif; overflow-wrap: anywhere; }
-.timed-lyrics button:hover { background: var(--panel); color: var(--ink); }
-.timed-lyrics button[aria-current] { background: #322a3d; color: var(--accent); }
-.timed-lyrics button:focus-visible { outline-offset: -2px; }
-
-#watch-title:focus { outline: none; }
-.watch-form.track-fields { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 22px 0 0; }
-.watch-form label { flex: 1 1 250px; min-width: 0; }
-.watch-form input { width: 100%; }
-.watch-form input[aria-invalid] { border-color: var(--error); }
-.watch-feedback { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 14px; }
-.watch-feedback:has(a:not([hidden]), p:not(:empty)) { margin-top: 12px; }
-#watch-status:empty { display: none; }
-#watch-browser { color: var(--accent); font-size: .8rem; text-underline-offset: .2em; margin-inline-start: auto; }
-#watch-browser:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-.watch-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; margin-top: 22px; }
-#watch-video { align-self: start; width: 100%; aspect-ratio: 16 / 9; min-height: 200px; overflow: hidden; border-radius: 12px; background: #0b0a0f; }
-#watch-video iframe { display: block; width: 100%; height: 100%; border: 0; }
-.watch-panel { padding: 14px; min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
-.watch-panel h2 { margin: 0 0 12px; font: 700 1.25rem Barlow, sans-serif; }
-.watch-lyric-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
-.watch-panel .source-status { overflow-wrap: anywhere; }
-.watch-panel .timed-lyrics { max-height: min(40vh, 340px); }
-@media (max-width: 700px) {
-  .watch-layout { grid-template-columns: minmax(0, 1fr); }
-}
+#listen-lyrics button span:first-child { font: 600 .75rem/1.5 "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
+#listen-lyrics button span:last-child { font: 700 1.2rem/1.3 Barlow, sans-serif; overflow-wrap: anywhere; }
+#listen-lyrics button:hover { background: var(--panel); color: var(--ink); }
+#listen-lyrics button[aria-current] { background: #322a3d; color: var(--accent); }
+#listen-lyrics button:focus-visible { outline-offset: -2px; }
 
 .modal {
   width: min(100% - 36px, 510px);
