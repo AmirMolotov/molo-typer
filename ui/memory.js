@@ -141,7 +141,7 @@ function renderMemoryResults(track, answers) {
     item.append(summary, expectedLine.row, answerLine.row);
     review.append(item);
   }
-  byId("results-track").textContent = `${track.title} · Memory mode · ${difficulties[track.difficulty].label}`;
+  byId("results-track").textContent = `${track.title} · ${playModes[track.mode].title} · ${difficulties[track.difficulty].label}`;
   byId("results-score").textContent = percentage.format(correct / total);
   byId("memory-summary").textContent = `${number.format(correct)} of ${number.format(total)} words correct. Extra words count in the total.`;
   byId("memory-review").replaceChildren(review);

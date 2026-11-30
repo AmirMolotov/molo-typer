@@ -11,16 +11,16 @@ From the project folder, run `cargo run` with Rust 1.88 or newer, the Windows C+
 ## Play
 
 1. Open **Lyric Editor** from the main menu to select an MP3 and paste or import its lyrics. The app fills in the title and artist from the MP3 tags when available. Review the names, add optional cover art, and select **Save to library** or **Save & export LRC**.
-2. In **Song select**, choose a difficulty and select **Play**. Select **Listen** to hear the full song while following the highlighted lyrics. Use the seek bar, the 10-second skip buttons, or a lyric line to jump to a timestamp.
-3. Type the lyric anywhere in the window. Correct characters brighten as you type. A blinking cursor marks your position, and the next two lyrics appear below it. Both **Play** and **Listen** show elapsed and remaining time for the full song.
+2. In **Song select**, choose a difficulty, select **Play**, and pick **Standard**, **Memory**, or **Listen**. Select **Preview** to hear the full song with highlighted lyrics. Use the seek bar, the 10-second skip buttons, or a lyric line to jump to a timestamp.
+3. In **Standard**, type the lyric anywhere in the window. Correct characters brighten as you type. A blinking cursor marks your position, and the next two lyrics appear below it. The player shows elapsed and remaining time for the full song.
 4. A correct line starts the next clip immediately. If the audio ends first, the app waits for you to finish typing. Click **Replay** or press **Esc** to hear the current clip again.
 5. At the end, review your score, misses, accuracy, typing speed, time, and clean lines. Choose **Try again** or **Pick another song**.
 
 The library stores your audio, lyrics, and optional cover art in the app’s local WebView2 profile at `%LOCALAPPDATA%\Molo Typer\WebView2`. Cover art can be PNG, JPEG, WebP, or GIF. MP3 tag detection uses [jsmediatags](https://github.com/aadsm/jsmediatags) under the BSD 3-Clause license.
 
-## Memory mode
+## Memory and Listen modes
 
-On **Song select**, turn on **Memory mode**, choose a difficulty, and play a song. Each lyric appears for two seconds when its audio starts. Type the line after it disappears and press **Enter** or **Submit line** to continue. An empty answer counts as a skipped line. Replay lets you hear the clip again.
+In **Memory**, each lyric appears for two seconds when its audio starts. Type the line after it disappears. In **Listen**, the lyric stays hidden during the run and you can start typing as soon as the first two seconds of the clip play. In either mode, press **Enter** or **Submit line** to continue. An empty answer counts as a skipped line. Replay lets you hear the audio again.
 
 After the final line, the review shows the expected and typed lyrics using the selected difficulty’s rules. Missing text is struck through, extra text is underlined, and changed words highlight the differing characters. Word accuracy divides the number of correct words by the total of correct, changed, missing, and extra words. Practice leaderboards rank standard runs.
 
