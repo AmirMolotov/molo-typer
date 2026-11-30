@@ -122,8 +122,9 @@ let listenIndex = -1;
 const selectedDifficulty = () => difficultyField.querySelector(":checked").value;
 const chunk = () => session?.chunks[index];
 const recallMode = () => session && session.mode !== "standard";
-const recallSeconds = 2;
-const clipLength = () => chunk() ? Math.min(chunk().end - chunk().start, session.mode === "listen" ? recallSeconds : Infinity) : 0;
+const clipLength = () => chunk()
+  ? Math.min(chunk().end - chunk().start, session.mode === "listen" ? chunk().recallSeconds : Infinity)
+  : 0;
 const elapsed = () => source ? Math.min(clipLength(), offset + context.currentTime - startedAt) : offset;
 const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 const finishTime = (milliseconds) => `${clock(milliseconds / 1000)}.${String(Math.floor(milliseconds / 10) % 100).padStart(2, "0")}`;
@@ -259,7 +260,9 @@ function draw() {
     ctx.roundRect(position, (height - size) / 2, Math.min(3, width / count), size, 1.5);
     ctx.fill();
   }
-  const label = `Clip ${clock(played)} / ${clock(length)}`;
+  const label = session?.mode === "listen"
+    ? `Clip ${played.toFixed(2)} / ${length.toFixed(2)} s`
+    : `Clip ${clock(played)} / ${clock(length)}`;
   if (byId("time").textContent !== label) byId("time").textContent = label;
   if (chunk()) {
     const duration = session.buffer.duration;
@@ -473,7 +476,7 @@ function previewMemoryLyric(text) {
     lyric.hidden = true;
     lyric.replaceChildren();
     enableRecallTyping("Type the lyric from memory");
-  }, recallSeconds * 1000);
+  }, chunk().recallSeconds * 1000);
 }
 
 function enableRecallTyping(prompt) {
@@ -753,7 +756,12 @@ function openTrack({ id, audio, lyrics, title, artist, bpm, cover: artwork }, mo
   return runSetup("Opening track…", async () => {
     const { buffer, chunks: original } = await prepareTrack(audio, lyrics);
     const target = difficulties[difficulty].target;
-    const chunks = target ? original.map((cue) => ({ ...cue, lyric: target(cue.lyric) })).filter((cue) => cue.lyric) : original;
+    const chunks = original.map((cue) => {
+      const lyric = target ? target(cue.lyric) : cue.lyric;
+      if (mode === "standard") return { ...cue, lyric };
+      const length = characters(lyric).filter((character) => !/^\s+$/u.test(character)).length;
+      return { ...cue, lyric, recallSeconds: recallDuration(length) };
+    }).filter((cue) => cue.lyric);
     if (!chunks.length) throw new Error("This track has no lyrics to type in this mode. Choose Hard to play it.");
     session = { id, title, buffer, chunks, difficulty, mode };
     byId("session").classList.toggle("memory-session", mode === "memory");

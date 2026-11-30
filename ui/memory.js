@@ -2,6 +2,10 @@
 
 const memoryWordSegmenter = new Intl.Segmenter(undefined, { granularity: "word" });
 
+function recallDuration(characters) {
+  return Math.min(2, 0.5 + Math.max(0, characters - 5) * 0.05);
+}
+
 function memoryWords(text) {
   const tokens = [];
   for (const match of text.matchAll(/\S+/gu)) {

@@ -4,9 +4,17 @@ const { join } = require("node:path");
 const { test } = require("node:test");
 const { runInNewContext } = require("node:vm");
 
-const { diffMemoryLine, alignMemoryTokens } = runInNewContext(
-  readFileSync(join(__dirname, "../ui/memory.js"), "utf8") + "\n({ diffMemoryLine, alignMemoryTokens });"
+const { diffMemoryLine, alignMemoryTokens, recallDuration } = runInNewContext(
+  readFileSync(join(__dirname, "../ui/memory.js"), "utf8") + "\n({ diffMemoryLine, alignMemoryTokens, recallDuration });"
 );
+
+test("recall time grows with lyric length and stays between half a second and two seconds", () => {
+  assert.equal(recallDuration(2), 0.5);
+  assert.equal(recallDuration(10), 0.75);
+  assert.equal(recallDuration(25), 1.5);
+  assert.equal(recallDuration(35), 2);
+  assert.equal(recallDuration(100), 2);
+});
 
 test("aligns omissions, replacements, and insertions without shifting correct words", () => {
   const diff = diffMemoryLine("I still hear your voice at night", "I hear youre voice late at night");
