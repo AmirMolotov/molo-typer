@@ -20,7 +20,7 @@ The library stores your audio, lyrics, and optional cover art in the app’s loc
 
 ## Memory and Listen modes
 
-In **Memory**, the lyric appears when its audio starts. Type the line after it disappears. In **Listen**, the lyric stays hidden during the run and you can start typing as soon as the clip plays. The Memory preview and Listen clip last 0.5 to 2 seconds based on the lyric length. If a timed clip is shorter, Listen plays only the available audio. In either mode, press **Enter** or **Submit line** to continue. An empty answer counts as a skipped line. Replay lets you hear the audio again.
+In **Memory**, start typing as soon as the lyric and audio begin. You can keep typing after the lyric disappears. In **Listen**, type as soon as the clip plays with the lyric hidden. The Memory preview and Listen clip last 0.5 to 2 seconds based on the lyric length. If a timed clip is shorter, Listen plays only the available audio. Press **Enter** or **Submit line** to check your answer and advance. An empty answer counts as a skipped line. Replay lets you hear the audio again.
 
 After the final line, the review shows the expected and typed lyrics using the selected difficulty’s rules. Missing text is struck through, extra text is underlined, and changed words highlight the differing characters. Word accuracy divides the number of correct words by the total of correct, changed, missing, and extra words. Practice leaderboards rank standard runs.
 

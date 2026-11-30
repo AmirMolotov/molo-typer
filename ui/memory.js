@@ -108,45 +108,64 @@ function memoryAnswerRow(label, text) {
   return { row, content };
 }
 
-function renderMemoryResults(track, answers) {
-  const normalize = difficulties[track.difficulty].target ?? ((text) => text);
-  const review = document.createDocumentFragment();
+function reviewRecallAnswer(expected, value, difficulty) {
+  const text = difficulties[difficulty].target?.(value) ?? value;
+  const answer = text.normalize("NFC").trim().replace(/\s+/gu, " ");
+  return diffMemoryLine(expected.normalize("NFC"), answer);
+}
+
+function recallReviewSummary(index, { counts }) {
+  const edits = ["changed", "missing", "extra"].filter((kind) => counts[kind])
+    .map((kind) => `${number.format(counts[kind])} ${kind}`);
+  return `Clip ${index + 1} · ${edits.join(" · ") || "All words correct"}`;
+}
+
+function recallComparison(diff) {
+  const expectedLine = memoryAnswerRow("Expected");
+  const answerLine = memoryAnswerRow("You typed", diff.right.length ? "" : "No answer");
+  for (const part of diff.aligned) {
+    const left = diff.left[part.left];
+    const right = diff.right[part.right];
+    if (part.kind === "changed") appendMemoryWordChange(expectedLine.content, answerLine.content, left, right);
+    else if (part.kind === "missing") {
+      expectedLine.content.append(left.gap);
+      appendMemoryEdit(expectedLine.content, "del", left.text);
+    } else if (part.kind === "extra") {
+      answerLine.content.append(right.gap);
+      appendMemoryEdit(answerLine.content, "ins", right.text);
+    } else {
+      expectedLine.content.append(left.gap + left.text);
+      answerLine.content.append(right.gap + right.text);
+    }
+  }
+  return [expectedLine.row, answerLine.row];
+}
+
+function showRecallFeedback(index, review) {
+  const correct = review.counts.correct === review.aligned.length;
+  const summary = byId("recall-feedback-summary");
+  summary.textContent = recallReviewSummary(index, review);
+  summary.classList.toggle("recall-correct", correct);
+  byId("recall-feedback-detail").replaceChildren(...(correct ? [] : recallComparison(review)));
+}
+
+function renderMemoryResults(track, reviews) {
+  const list = document.createDocumentFragment();
   let correct = 0;
   let total = 0;
-  for (const [index, chunk] of track.chunks.entries()) {
-    const answer = normalize(answers[index]).normalize("NFC").trim().replace(/\s+/gu, " ");
-    const diff = diffMemoryLine(chunk.lyric.normalize("NFC"), answer);
-    const { counts } = diff;
-    correct += counts.correct;
-    total += diff.aligned.length;
+  for (const [index, review] of reviews.entries()) {
+    correct += review.counts.correct;
+    total += review.aligned.length;
     const item = document.createElement("li");
+    item.className = "recall-comparison";
     const summary = document.createElement("p");
     summary.className = "memory-line-summary";
-    const edits = ["changed", "missing", "extra"].filter((kind) => counts[kind])
-      .map((kind) => `${number.format(counts[kind])} ${kind}`);
-    summary.textContent = `Clip ${index + 1} · ${edits.join(" · ") || "All words correct"}`;
-    const expectedLine = memoryAnswerRow("Expected");
-    const answerLine = memoryAnswerRow("You typed", answer ? "" : "No answer");
-    for (const part of diff.aligned) {
-      const left = diff.left[part.left];
-      const right = diff.right[part.right];
-      if (part.kind === "changed") appendMemoryWordChange(expectedLine.content, answerLine.content, left, right);
-      else if (part.kind === "missing") {
-        expectedLine.content.append(left.gap);
-        appendMemoryEdit(expectedLine.content, "del", left.text);
-      } else if (part.kind === "extra") {
-        answerLine.content.append(right.gap);
-        appendMemoryEdit(answerLine.content, "ins", right.text);
-      } else {
-        expectedLine.content.append(left.gap + left.text);
-        answerLine.content.append(right.gap + right.text);
-      }
-    }
-    item.append(summary, expectedLine.row, answerLine.row);
-    review.append(item);
+    summary.textContent = recallReviewSummary(index, review);
+    item.append(summary, ...recallComparison(review));
+    list.append(item);
   }
   byId("results-track").textContent = `${track.title} · ${playModes[track.mode].title} · ${difficulties[track.difficulty].label}`;
   byId("results-score").textContent = percentage.format(correct / total);
   byId("memory-summary").textContent = `${number.format(correct)} of ${number.format(total)} words correct. Extra words count in the total.`;
-  byId("memory-review").replaceChildren(review);
+  byId("memory-review").replaceChildren(list);
 }

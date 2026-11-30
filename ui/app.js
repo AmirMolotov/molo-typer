@@ -56,7 +56,7 @@ const difficulties = {
 };
 const playModes = {
   standard: { title: "Play", detail: "The next clip starts as soon as you match the lyric." },
-  memory: { title: "Memory mode", detail: "Read the lyric, then type it from memory. Review your answers at the end." },
+  memory: { title: "Memory mode", detail: "Start typing while the lyric is visible. Keep going after it disappears." },
   listen: { title: "Listen mode", detail: "Listen and type at the same time. Press Enter when you’re ready for the next clip." }
 };
 const number = new Intl.NumberFormat();
@@ -227,7 +227,9 @@ function resetRun() {
   index = 0;
   complete = false;
   runStats = { score: 0, streak: 0, characters: 0, milliseconds: 0, misses: 0, inputs: 0, clean: 0, started: performance.now() };
-  if (recallMode()) runStats.answers = [];
+  if (recallMode()) runStats.reviews = [];
+  byId("recall-feedback-summary").textContent = "";
+  byId("recall-feedback-detail").replaceChildren();
   reward.textContent = "";
   resetReplay();
   showChunk();
@@ -470,12 +472,12 @@ function previewMemoryLyric(text) {
   clipStats.previewed = true;
   lyric.textContent = text;
   lyric.hidden = false;
-  status("Read and listen.");
-  lyric.focus({ preventScroll: true });
+  enableRecallTyping("Type the lyric from memory");
+  recallPrompt.hidden = true;
   previewTimer = setTimeout(() => {
     lyric.hidden = true;
     lyric.replaceChildren();
-    enableRecallTyping("Type the lyric from memory");
+    recallPrompt.hidden = false;
   }, chunk().recallSeconds * 1000);
 }
 
@@ -490,15 +492,18 @@ function enableRecallTyping(prompt) {
 
 function submitRecallLine() {
   if (!recallMode() || complete || typing.disabled) return;
-  runStats.answers.push(typing.value);
+  const review = reviewRecallAnswer(chunk().lyric, typing.value, session.difficulty);
+  runStats.reviews.push(review);
+  showRecallFeedback(index, review);
   if (index + 1 < session.chunks.length) {
     index++;
     showChunk();
     return;
   }
+  clearTimeout(previewTimer);
   stop();
   finishTrackUI();
-  renderMemoryResults(session, runStats.answers);
+  renderMemoryResults(session, runStats.reviews);
   status("Track complete. Review your answers.");
   showResults();
 }
@@ -765,6 +770,7 @@ function openTrack({ id, audio, lyrics, title, artist, bpm, cover: artwork }, mo
     if (!chunks.length) throw new Error("This track has no lyrics to type in this mode. Choose Hard to play it.");
     session = { id, title, buffer, chunks, difficulty, mode };
     byId("session").classList.toggle("memory-session", mode === "memory");
+    byId("session").classList.toggle("recall-session", recallMode());
     byId("session-title").textContent = playModes[mode].title;
     byId("session-detail").textContent = playModes[mode].detail;
     byId("practice-scoreboard").hidden = recallMode();

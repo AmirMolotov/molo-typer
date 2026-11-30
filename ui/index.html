@@ -315,12 +315,16 @@
 
       <div class="practice">
         <div class="cue" id="cue">
-          <div id="lyric" class="lyric" dir="auto" tabindex="-1"></div>
+          <div id="lyric" class="lyric" dir="auto"></div>
           <p id="recall-prompt" hidden></p>
           <div id="transcript" class="transcript" dir="auto" aria-hidden="true"></div>
         </div>
         <div class="up-next" id="up-next" role="group" aria-label="Upcoming lyrics" hidden></div>
         <textarea id="typing" class="keyboard-input" rows="1" tabindex="-1" aria-label="Type the current lyric" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="status" disabled></textarea>
+        <div id="recall-feedback">
+          <p id="recall-feedback-summary" role="status"></p>
+          <div id="recall-feedback-detail" class="recall-comparison"></div>
+        </div>
         <div class="practice-footer">
           <div class="feedback">
             <p id="reward" class="reward" role="status"></p>
@@ -340,8 +344,8 @@
     <p id="play-modes-track" dir="auto"></p>
     <div class="play-mode-options">
       <button type="button" data-mode="standard" autofocus><strong>Standard</strong><span>Read the lyric while it plays. Match it to advance.</span></button>
-      <button type="button" data-mode="memory"><strong>Memory</strong><span>See a 0.5–2 second lyric preview, then type it from memory.</span></button>
-      <button type="button" data-mode="listen"><strong>Listen</strong><span>Type during a 0.5–2 second clip with the lyrics hidden.</span></button>
+      <button type="button" data-mode="memory"><strong>Memory</strong><span>Start typing while the lyric is visible. Keep going after it disappears.</span></button>
+      <button type="button" data-mode="listen"><strong>Listen</strong><span>Listen to each clip and type what you hear.</span></button>
     </div>
     <div class="modal-actions"><button id="cancel-play-modes" class="secondary" type="button">Cancel</button></div>
   </dialog>

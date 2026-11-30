@@ -4,9 +4,17 @@ const { join } = require("node:path");
 const { test } = require("node:test");
 const { runInNewContext } = require("node:vm");
 
-const { diffMemoryLine, alignMemoryTokens, recallDuration } = runInNewContext(
-  readFileSync(join(__dirname, "../ui/memory.js"), "utf8") + "\n({ diffMemoryLine, alignMemoryTokens, recallDuration });"
+const { diffMemoryLine, alignMemoryTokens, recallDuration, reviewRecallAnswer } = runInNewContext(
+  readFileSync(join(__dirname, "../ui/memory.js"), "utf8") +
+    "\n({ diffMemoryLine, alignMemoryTokens, recallDuration, reviewRecallAnswer });",
+  { difficulties: { hard: {}, normal: { target: (text) => text.toLowerCase() } } }
 );
+
+test("submitted answers apply the difficulty rule and normalize accents and spacing", () => {
+  const decomposedAnswer = "  CAFE\u0301   NOIR  ";
+  assert.equal(reviewRecallAnswer("café noir", decomposedAnswer, "normal").counts.correct, 2);
+  assert.equal(reviewRecallAnswer("café noir", decomposedAnswer, "hard").counts.changed, 2);
+});
 
 test("recall time grows with lyric length and stays between half a second and two seconds", () => {
   assert.equal(recallDuration(2), 0.5);
