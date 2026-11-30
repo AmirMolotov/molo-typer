@@ -130,8 +130,9 @@ function renderSongTime(prefix, position, duration) {
 
 function showPage(page) {
   if (page !== "listen") stopListening();
+  if (page !== "watch" && !byId("watch").hidden) stopWatching();
   if (page !== "setup") editorAudio.pause();
-  for (const id of ["menu", "song-library", "library-manager", "setup", "listen", "session"]) byId(id).hidden = id !== page;
+  for (const id of ["menu", "song-library", "library-manager", "setup", "listen", "watch", "session"]) byId(id).hidden = id !== page;
   byId("topbar").hidden = page === "menu";
   if (page === "library-manager") renderLibraryManager();
   window.scrollTo(0, 0);
@@ -893,18 +894,39 @@ function stopListening() {
 }
 
 function updateListenCue() {
-  const time = listenAudio.currentTime;
-  const next = listenCues.findLastIndex(({ start }) => start <= time);
-  const active = next !== -1 && (listenCues[next].end === null || time < listenCues[next].end) ? next : -1;
-  if (active === listenIndex) return;
-  listenLyrics.children[listenIndex]?.firstElementChild.removeAttribute("aria-current");
-  listenIndex = active;
-  const row = listenLyrics.children[active];
-  if (!row) return;
-  row.firstElementChild.setAttribute("aria-current", "true");
-  if (row.offsetTop < listenLyrics.scrollTop || row.offsetTop + row.offsetHeight > listenLyrics.scrollTop + listenLyrics.clientHeight) {
-    listenLyrics.scrollTop = row.offsetTop - listenLyrics.clientHeight / 3;
+  listenIndex = updateTimedLyric(listenLyrics, listenCues, listenIndex, listenAudio.currentTime);
+}
+
+function updateTimedLyric(list, cues, previous, time) {
+  const next = cues.findLastIndex(({ start }) => start <= time);
+  const active = next !== -1 && (cues[next].end === null || time < cues[next].end) ? next : -1;
+  if (active === previous) return active;
+  list.children[previous]?.firstElementChild.removeAttribute("aria-current");
+  const row = list.children[active];
+  if (row) {
+    row.firstElementChild.setAttribute("aria-current", "true");
+    if (row.offsetTop < list.scrollTop || row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTop = row.offsetTop - list.clientHeight / 3;
+    }
   }
+  return active;
+}
+
+function renderTimedLyrics(list, cues, seek) {
+  list.replaceChildren(...cues.map(({ start, lyric }) => {
+    const row = document.createElement("li");
+    const jump = document.createElement("button");
+    const time = document.createElement("span");
+    const line = document.createElement("span");
+    jump.type = "button";
+    time.textContent = clock(start);
+    line.textContent = lyric;
+    line.dir = "auto";
+    jump.append(time, line);
+    jump.addEventListener("click", () => seek(start));
+    row.append(jump);
+    return row;
+  }));
 }
 
 function openListen(entry) {
@@ -912,20 +934,7 @@ function openListen(entry) {
     listenCues = await host("parse", { text: await entry.lyrics.text() });
     listening = entry;
     listenUrl = URL.createObjectURL(entry.audio);
-    listenLyrics.replaceChildren(...listenCues.map(({ start, lyric }) => {
-      const row = document.createElement("li");
-      const jump = document.createElement("button");
-      const time = document.createElement("span");
-      const line = document.createElement("span");
-      jump.type = "button";
-      time.textContent = clock(start);
-      line.textContent = lyric;
-      line.dir = "auto";
-      jump.append(time, line);
-      jump.addEventListener("click", () => seekListen(start));
-      row.append(jump);
-      return row;
-    }));
+    renderTimedLyrics(listenLyrics, listenCues, seekListen);
     byId("listen-title").textContent = entry.title;
     byId("listen-artist").textContent = entry.artist;
     const languages = lyricLanguageLabel(entry.lyricLanguages);

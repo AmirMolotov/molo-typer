@@ -3,12 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://lrclib.net https://coverartarchive.org https://archive.org https://*.archive.org; style-src 'self'; script-src 'self'; img-src 'self' blob:; media-src blob:; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://lrclib.net https://coverartarchive.org https://archive.org https://*.archive.org; style-src 'self'; script-src 'self'; img-src 'self' blob:; media-src blob:; frame-src http://molo-player.localhost; object-src 'none'; base-uri 'none'">
   <title>Molo Typer</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/jsmediatags.min.js" defer></script>
   <script src="/bundles.js" defer></script>
   <script src="/app.js" defer></script>
+  <script src="/watch.js" defer></script>
   <script src="/lyric-editor.js" defer></script>
   <script src="/lyrics-lookup.js" defer></script>
   <script src="/song-details.js" defer></script>
@@ -29,6 +30,7 @@
           <button type="button" class="menu-action menu-play" id="open-library"><span class="play-icon" aria-hidden="true"></span> Play a song</button>
           <button type="button" class="menu-action" id="menu-manager"><span class="library-icon" aria-hidden="true"></span> Library</button>
           <button type="button" class="menu-action" id="open-setup"><span class="plus-icon" aria-hidden="true"></span> Lyric Editor</button>
+          <button type="button" class="menu-action" id="open-watch"><span class="video-icon" aria-hidden="true"></span> Watch YouTube</button>
         </nav>
       </div>
       <div class="menu-art" aria-hidden="true">
@@ -272,7 +274,31 @@
         </div>
         <p id="listen-status" class="source-status" role="status"></p>
       </section>
-      <ul id="listen-lyrics" aria-label="Timed lyrics"></ul>
+      <ul class="timed-lyrics" id="listen-lyrics" aria-label="Timed lyrics"></ul>
+    </section>
+
+    <section id="watch" aria-labelledby="watch-title" hidden>
+      <h1 id="watch-title" tabindex="-1">Watch YouTube</h1>
+      <form id="watch-form" class="watch-form track-fields" novalidate>
+        <label>YouTube link <input id="watch-url" type="url" inputmode="url" required placeholder="https://www.youtube.com/watch?v=…" autocomplete="off" spellcheck="false" aria-describedby="watch-status"></label>
+        <button class="primary" type="submit">Load video</button>
+      </form>
+      <div class="watch-feedback">
+        <p id="watch-status" class="source-status" role="status"></p>
+        <a id="watch-browser" target="_blank" rel="noopener noreferrer" hidden>Open in browser</a>
+      </div>
+      <div class="watch-layout" id="watch-layout" hidden>
+        <div id="watch-video"></div>
+        <aside class="watch-panel" aria-labelledby="watch-lyrics-title">
+          <h2 id="watch-lyrics-title">Synced lyrics</h2>
+          <div class="watch-lyric-actions">
+            <label class="file-control">Choose LRC<input id="watch-file" type="file" accept=".lrc" aria-label="Choose optional LRC lyrics"></label>
+            <button id="watch-remove" type="button" class="subtle" hidden>Remove</button>
+          </div>
+          <p id="watch-lyric-status" class="source-status" role="status">Optional. Choose an LRC timed to this video.</p>
+          <ul class="timed-lyrics" id="watch-lyrics" aria-label="Timed lyrics" hidden></ul>
+        </aside>
+      </div>
     </section>
 
     <div id="session" hidden>

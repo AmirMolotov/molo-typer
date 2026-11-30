@@ -1264,7 +1264,7 @@ dependencies = [
 
 [[package]]
 name = "molo-typer"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "rune",
  "serde",
@@ -1272,6 +1272,7 @@ dependencies = [
  "tao",
  "unicode-normalization",
  "ureq",
+ "windows",
  "winresource",
  "wry",
 ]
