@@ -744,7 +744,7 @@ kbd { border: 1px solid #554961; border-radius: 4px; padding: 1px 4px 2px; font:
   .library-actions { grid-column: 2; }
   .history-run-heading { grid-template-columns: minmax(0, 1fr) 8px; column-gap: 10px; }
   .history-run > summary::after { grid-area: 1 / 2 / span 2; }
-  .history-run-heading > span:last-of-type { text-align: start; }
+  .history-run-heading > span:last-of-type { grid-column: 1; text-align: start; }
   #manager-table th, #manager-table td { padding-inline: 5px; }
   #manager-table th:first-child, #manager-table td:first-child { width: 29px; }
   .manager-song { gap: 6px; }
