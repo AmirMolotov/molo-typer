@@ -123,7 +123,7 @@ const selectedDifficulty = () => difficultyField.querySelector(":checked").value
 const chunk = () => session?.chunks[index];
 const recallMode = () => session && session.mode !== "standard";
 const clipLength = () => chunk()
-  ? Math.min(chunk().end - chunk().start, session.mode === "listen" ? chunk().recallSeconds : Infinity)
+  ? Math.min(chunk().end - chunk().start, session.mode === "listen" && !clipStats?.correcting ? chunk().recallSeconds : Infinity)
   : 0;
 const elapsed = () => source ? Math.min(clipLength(), offset + context.currentTime - startedAt) : offset;
 const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
@@ -335,13 +335,16 @@ async function start() {
       offset = clipLength();
       heard = true;
       playerState();
-      if (session.mode === "listen") status("Press Enter to submit, or replay the clip.");
+      if (clipStats.correcting) advanceRecall();
+      else if (session.mode === "listen") status("Press Enter to submit, or replay the clip.");
       else if (!recallMode() && typing.getAttribute("aria-invalid") !== "true") status("Clip paused. Finish the lyric to continue.");
     };
     startedAt = context.currentTime;
     node.start(startedAt, target.start + offset, clipLength() - offset);
     source = node;
     playerState();
+    if (clipStats.correcting) return;
+    if (recallMode()) clipStats.recallStarted ??= performance.now();
     if (session.mode === "listen") {
       if (typing.disabled) enableRecallTyping("Type what you hear");
       else status("Press Enter to submit this line.");
@@ -353,7 +356,8 @@ async function start() {
     }
   } catch {
     if (target === chunk() && attempt === clipStats && !complete) {
-      status("Playback couldn’t start. Press Play to try again.", true);
+      if (clipStats.correcting) advanceRecall();
+      else status("Playback couldn’t start. Press Play to try again.", true);
     }
   }
 }
@@ -422,6 +426,7 @@ function showTranscript(matchEnd = transcriptMatchEnd) {
 function showChunk() {
   stop();
   clearTimeout(previewTimer);
+  cue.classList.remove("correcting");
   revision++;
   offset = 0;
   heard = false;
@@ -492,9 +497,33 @@ function enableRecallTyping(prompt) {
 
 function submitRecallLine() {
   if (!recallMode() || complete || typing.disabled) return;
+  runStats.milliseconds += performance.now() - clipStats.recallStarted;
   const review = reviewRecallAnswer(chunk().lyric, typing.value, session.difficulty);
   runStats.reviews.push(review);
   showRecallFeedback(index, review);
+  if (review.counts.correct === review.aligned.length) {
+    advanceRecall();
+    return;
+  }
+  clearTimeout(previewTimer);
+  stop();
+  clipStats.correcting = true;
+  play.disabled = replay.disabled = recallSubmit.disabled = typing.disabled = true;
+  lyric.hidden = true;
+  lyric.replaceChildren();
+  transcript.replaceChildren();
+  cue.classList.add("correcting");
+  recallPrompt.textContent = "Correction replay";
+  recallPrompt.hidden = false;
+  heard = false;
+  offset = 0;
+  waveform = measureWave();
+  playerState();
+  status("Replaying the full line. This time is excluded.");
+  start();
+}
+
+function advanceRecall() {
   if (index + 1 < session.chunks.length) {
     index++;
     showChunk();
@@ -503,7 +532,7 @@ function submitRecallLine() {
   clearTimeout(previewTimer);
   stop();
   finishTrackUI();
-  renderMemoryResults(session, runStats.reviews);
+  renderMemoryResults(session, runStats.reviews, runStats.milliseconds);
   status("Track complete. Review your answers.");
   showResults();
 }
@@ -561,6 +590,7 @@ function advance() {
 
 function finishTrackUI() {
   complete = true;
+  cue.classList.remove("correcting");
   lyric.hidden = false;
   lyric.classList.add("complete");
   lyric.removeAttribute("aria-label");
@@ -569,6 +599,7 @@ function finishTrackUI() {
   typing.value = "";
   transcript.textContent = "";
   typing.disabled = play.disabled = true;
+  replay.disabled = false;
   replay.querySelector(".replay-label").textContent = "View results";
   replay.querySelector("kbd").hidden = true;
   replay.focus();
@@ -1495,6 +1526,7 @@ function restartClip() {
     showResults();
     return;
   }
+  if (clipStats.correcting) return;
   clipStats.timingOpen = false;
   stop();
   heard = false;

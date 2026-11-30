@@ -149,7 +149,7 @@ function showRecallFeedback(index, review) {
   byId("recall-feedback-detail").replaceChildren(...(correct ? [] : recallComparison(review)));
 }
 
-function renderMemoryResults(track, reviews) {
+function renderMemoryResults(track, reviews, milliseconds) {
   const list = document.createDocumentFragment();
   let correct = 0;
   let total = 0;
@@ -167,5 +167,6 @@ function renderMemoryResults(track, reviews) {
   byId("results-track").textContent = `${track.title} · ${playModes[track.mode].title} · ${difficulties[track.difficulty].label}`;
   byId("results-score").textContent = percentage.format(correct / total);
   byId("memory-summary").textContent = `${number.format(correct)} of ${number.format(total)} words correct. Extra words count in the total.`;
+  byId("recall-time").textContent = `Active time ${finishTime(milliseconds)} · Correction replays excluded`;
   byId("memory-review").replaceChildren(list);
 }

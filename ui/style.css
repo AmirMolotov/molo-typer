@@ -496,7 +496,8 @@ body:has(#results[open] #memory-results:not([hidden])) { overflow: hidden; }
   overflow: hidden;
 }
 #memory-results { display: flex; flex-direction: column; min-height: 0; }
-#memory-summary { color: var(--muted); font-size: .88rem; }
+#memory-summary, #recall-time { color: var(--muted); font-size: .88rem; }
+#recall-time { margin-top: 4px; font-variant-numeric: tabular-nums; }
 #memory-review-title { margin: 18px 0 8px; font: 700 1.2rem Barlow, sans-serif; }
 #memory-review {
   max-height: 35dvh;
@@ -570,6 +571,9 @@ progress::-webkit-progress-value { background: var(--accent); }
 .practice { position: relative; padding: 0 32px 15px; }
 .cue { display: grid; align-content: center; gap: 16px; min-height: 222px; padding-block: 29px; }
 .practice:has(#recall-feedback-summary:not(:empty)) .cue { min-height: 192px; }
+.practice:has(#recall-feedback-summary:not(:empty)) .cue.correcting { min-height: 0; padding-block: 12px; }
+.cue.correcting #recall-prompt { color: var(--ink); font-size: 1.25rem; }
+.cue.correcting #transcript { display: none; }
 .memory-session #lyric:not(.complete) { color: var(--ink); font-size: 2.6rem; }
 #recall-prompt { color: var(--muted); font: 700 1.75rem Barlow, sans-serif; }
 #recall-submit kbd { margin-inline-start: 5px; }
