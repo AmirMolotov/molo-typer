@@ -1472,13 +1472,18 @@ byId("editor-existing").addEventListener("click", () => {
     button.type = "button";
     button.className = "editor-choice";
     button.dir = "auto";
+    const icon = document.createElement("span");
+    icon.className = "editor-choice-icon saved";
+    icon.setAttribute("aria-hidden", "true");
+    if (entry.cover) icon.append(coverImage(entry.cover));
     const details = document.createElement("span");
+    details.className = "editor-choice-label";
     const title = document.createElement("strong");
     title.textContent = entry.title;
     const artist = document.createElement("small");
     artist.textContent = entry.artist;
     details.append(title, artist);
-    button.append(details);
+    button.append(icon, details);
     button.addEventListener("click", () => openEditor(editorReturn, entry));
     item.append(button);
     return item;
@@ -1489,6 +1494,19 @@ byId("editor-existing").addEventListener("click", () => {
     list.append(empty);
   }
   showEditorStage("saved");
+});
+byId("setup").addEventListener("keydown", (event) => {
+  const stage = byId("setup").dataset.stage;
+  if ((stage !== "start" && stage !== "saved") || event.altKey || event.ctrlKey || event.metaKey ||
+      !["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
+  const choices = [...byId(`editor-${stage}`).querySelectorAll(".editor-choice:not([hidden]):not(:disabled)")];
+  if (!choices.length) return;
+  event.preventDefault();
+  const current = choices.indexOf(document.activeElement);
+  let selected = event.key === "End" ? choices.length - 1 : 0;
+  if (event.key === "ArrowDown") selected = (current + 1) % choices.length;
+  if (event.key === "ArrowUp") selected = current <= 0 ? choices.length - 1 : current - 1;
+  choices[selected].focus();
 });
 byId("editor-resume").addEventListener("click", () => showEditorStage("workspace"));
 byId("editor-open-details").addEventListener("click", () => editorDetails.showModal());

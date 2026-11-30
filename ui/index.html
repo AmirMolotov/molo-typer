@@ -93,11 +93,36 @@
       <form id="files">
         <input id="song" type="file" accept=".mp3,audio/mpeg" aria-label="Choose MP3" hidden>
         <section id="editor-start" class="editor-start" aria-labelledby="editor-start-title">
-          <h2 id="editor-start-title">Open a song</h2>
-          <div class="editor-choice-list">
-            <button id="editor-resume" class="editor-choice" type="button" hidden><span><strong>Resume draft</strong><small id="editor-draft-name"></small></span></button>
-            <button id="editor-local" class="editor-choice" type="button"><span><strong>Open an MP3</strong><small>Start fresh or add lyrics to a local track</small></span></button>
-            <button id="editor-existing" class="editor-choice" type="button"><span><strong>Edit a saved song</strong><small>Open lyrics from your library</small></span></button>
+          <div class="editor-launch">
+            <div class="editor-launch-main">
+              <h2 id="editor-start-title">Open a song</h2>
+              <div class="editor-choice-list">
+                <button id="editor-resume" class="editor-choice" type="button" hidden>
+                  <span class="editor-choice-icon resume" aria-hidden="true"></span>
+                  <span class="editor-choice-label"><strong>Resume draft</strong><small id="editor-draft-name"></small></span>
+                </button>
+                <button id="editor-local" class="editor-choice" type="button">
+                  <span class="editor-choice-icon local" aria-hidden="true"></span>
+                  <span class="editor-choice-label"><strong>Open an MP3</strong><small>Add or sync lyrics to a local track</small></span>
+                </button>
+                <button id="editor-existing" class="editor-choice" type="button">
+                  <span class="editor-choice-icon saved" aria-hidden="true"></span>
+                  <span class="editor-choice-label"><strong>Edit a saved song</strong><small>Pick a track from your library</small></span>
+                </button>
+              </div>
+            </div>
+            <div class="editor-launch-preview" aria-hidden="true">
+              <div class="editor-preview-window">
+                <div class="editor-preview-track">
+                  <div class="editor-preview-wave">
+                    <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                    <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  </div>
+                  <div class="editor-preview-cursor"></div>
+                </div>
+                <div class="editor-preview-cues"><i></i><i></i><i></i></div>
+              </div>
+            </div>
           </div>
         </section>
         <section id="editor-saved" aria-labelledby="editor-saved-title" hidden>

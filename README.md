@@ -22,7 +22,7 @@ The library stores your audio, lyrics, and optional cover art in the app’s loc
 
 Open **Library** from the main menu or Song select to see your songs, artists, and dates added. Songs saved before date tracking show **Unknown**.
 
-Open **Lyric Editor** and choose a local MP3 or a saved song. The editing workspace keeps the waveform, lyrics, and timing controls on one screen. Hover over the waveform and scroll to zoom. Shift+scroll pans the zoomed timeline, and **Fit** shows the whole song again. Click a timed line to seek directly to it.
+Open **Lyric Editor** and choose a local MP3, a saved song, or the current draft. Use **Up** and **Down** to move through the menu and **Enter** to select. The editing workspace keeps the waveform, lyrics, and timing controls on one screen. Hover over the waveform and scroll to zoom. Shift+scroll pans the zoomed timeline, and **Fit** shows the whole song again. Click a timed line to seek directly to it.
 
 Paste the whole song or import an LRC or plain-text file. Press **Space** to play or pause in the workspace and **Shift+Space** to type a space in the lyrics box. Outside the text box, press **V** to set the current line’s time and advance, or tap **Left** and **Right** to seek by five seconds. Holding an arrow jumps progressively farther. Use **Ctrl+Enter** to sync while typing, and **−0.1s** and **+0.1s** to fine-tune a timestamp. **Save & export LRC** saves the lyrics to the library and writes an `.lrc` file to a location you choose.
 
