@@ -89,6 +89,10 @@ fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
             include_bytes!("../ui/app.js"),
             "text/javascript; charset=utf-8",
         ),
+        "/memory.js" => (
+            include_bytes!("../ui/memory.js"),
+            "text/javascript; charset=utf-8",
+        ),
         "/lyric-editor.js" => (
             include_bytes!("../ui/lyric-editor.js"),
             "text/javascript; charset=utf-8",

@@ -18,6 +18,12 @@ From the project folder, run `cargo run` with Rust 1.88 or newer, the Windows C+
 
 The library stores your audio, lyrics, and optional cover art in the app’s local WebView2 profile at `%LOCALAPPDATA%\Molo Typer\WebView2`. Cover art can be PNG, JPEG, WebP, or GIF. MP3 tag detection uses [jsmediatags](https://github.com/aadsm/jsmediatags) under the BSD 3-Clause license.
 
+## Memory mode
+
+On **Song select**, turn on **Memory mode**, choose a difficulty, and play a song. Each lyric appears for two seconds when its audio starts. Type the line after it disappears and press **Enter** or **Submit line** to continue. An empty answer counts as a skipped line. Replay lets you hear the clip again.
+
+After the final line, the review shows the expected and typed lyrics using the selected difficulty’s rules. Missing text is struck through, extra text is underlined, and changed words highlight the differing characters. Word accuracy divides the number of correct words by the total of correct, changed, missing, and extra words. Practice leaderboards rank standard runs.
+
 ## Manage your library
 
 Open **Library** from the main menu or Song select to see your songs, artists, and dates added. Songs saved before date tracking show **Unknown**.

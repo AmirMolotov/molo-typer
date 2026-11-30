@@ -9,6 +9,7 @@
   <script src="/jsmediatags.min.js" defer></script>
   <script src="/bundles.js" defer></script>
   <script src="/app.js" defer></script>
+  <script src="/memory.js" defer></script>
   <script src="/lyric-editor.js" defer></script>
   <script src="/lyrics-lookup.js" defer></script>
   <script src="/song-details.js" defer></script>
@@ -50,6 +51,7 @@
           <p id="difficulty-detail">Type in lowercase. Skip words in parentheses.</p>
         </fieldset>
         <div class="library-toolbar-actions">
+          <label class="memory-option"><input id="memory-mode" type="checkbox"> Memory mode</label>
           <button type="button" class="secondary" id="open-manager">Library</button>
           <button type="button" class="secondary" id="library-add">Add a song</button>
         </div>
@@ -278,8 +280,8 @@
     <div id="session" hidden>
     <div class="intro">
       <div>
-        <h1>Play</h1>
-        <p>The next clip starts as soon as you match the lyric.</p>
+        <h1 id="session-title">Play</h1>
+        <p id="session-detail">The next clip starts as soon as you match the lyric.</p>
       </div>
       <div class="progress" aria-label="Session progress">
         <p id="counter"></p>
@@ -305,7 +307,7 @@
         </div>
       </div>
 
-      <div class="scoreboard" aria-label="Run stats">
+      <div class="scoreboard" id="practice-scoreboard" aria-label="Run stats">
         <div><span>Score</span><strong id="score">0</strong></div>
         <div><span>Clean streak</span><strong id="streak">0</strong></div>
         <div title="Correct characters per minute, divided by five"><span>WPM</span><strong id="wpm-value">—</strong></div>
@@ -314,7 +316,8 @@
 
       <div class="practice">
         <div class="cue" id="cue">
-          <div id="lyric" class="lyric" dir="auto"></div>
+          <div id="lyric" class="lyric" dir="auto" tabindex="-1"></div>
+          <p id="memory-prompt" hidden>Type the lyric from memory</p>
           <div id="transcript" class="transcript" dir="auto" aria-hidden="true"></div>
         </div>
         <div class="up-next" id="up-next" role="group" aria-label="Upcoming lyrics" hidden></div>
@@ -327,6 +330,7 @@
           <button id="replay" class="subtle replay" type="button" disabled>
             <span class="replay-icon" aria-hidden="true"></span><span class="replay-label">Replay</span> <kbd>Esc</kbd>
           </button>
+          <button id="memory-submit" class="primary" type="button" hidden disabled>Submit line <kbd>Enter</kbd></button>
         </div>
       </div>
     </section>
@@ -344,15 +348,20 @@
     <h2 id="results-title" tabindex="-1">Track complete</h2>
     <p id="results-track" class="results-track" dir="auto"></p>
     <dl class="results-score">
-      <dt>Score</dt><dd id="results-score"></dd>
+      <dt id="results-score-label">Score</dt><dd id="results-score"></dd>
     </dl>
-    <dl class="results-stats">
+    <dl class="results-stats" id="practice-results">
       <div><dt>Misses</dt><dd id="results-misses"></dd></div>
       <div><dt>Accuracy</dt><dd id="results-accuracy"></dd></div>
       <div><dt>Typing speed</dt><dd id="results-wpm"></dd></div>
       <div><dt>Finish time</dt><dd id="results-time"></dd></div>
       <div><dt>Clean lines</dt><dd id="results-clean"></dd></div>
     </dl>
+    <section id="memory-results" aria-labelledby="memory-review-title" hidden>
+      <p id="memory-summary"></p>
+      <h3 id="memory-review-title">Line review</h3>
+      <ol id="memory-review" tabindex="0" aria-label="Line comparisons"></ol>
+    </section>
     <p id="results-status" class="source-status" role="status"></p>
     <div class="modal-actions">
       <button id="pick-song" class="secondary" type="button">Pick another song</button>

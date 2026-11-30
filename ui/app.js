@@ -31,6 +31,9 @@ const confirmDelete = byId("confirm-delete");
 const managerBack = byId("manager-back");
 const selectedSongs = new Set();
 const difficultyField = byId("difficulty");
+const memoryMode = byId("memory-mode");
+const memoryPrompt = byId("memory-prompt");
+const memorySubmit = byId("memory-submit");
 const reward = byId("reward");
 const cue = byId("cue");
 const results = byId("results");
@@ -104,6 +107,7 @@ let savedSongs = [];
 let leaderboardRecords = new Map();
 let runStats;
 let clipStats;
+let previewTimer;
 let listening;
 let listenUrl;
 let listenCues = [];
@@ -214,6 +218,7 @@ function resetRun() {
   index = 0;
   complete = false;
   runStats = { score: 0, streak: 0, characters: 0, milliseconds: 0, misses: 0, inputs: 0, clean: 0, started: performance.now() };
+  if (session.memory) runStats.answers = [];
   reward.textContent = "";
   resetReplay();
   showChunk();
@@ -298,10 +303,11 @@ function stop() {
 
 async function start() {
   const target = chunk();
+  const attempt = clipStats;
   if (!target || complete || source) return;
   try {
     await context.resume();
-    if (target !== chunk() || complete || source) return;
+    if (target !== chunk() || attempt !== clipStats || complete || source) return;
     if (offset >= clipLength()) {
       offset = 0;
       heard = false;
@@ -316,17 +322,22 @@ async function start() {
       offset = clipLength();
       heard = true;
       playerState();
-      if (typing.getAttribute("aria-invalid") !== "true") status("Clip paused. Finish the lyric to continue.");
+      if (!session.memory && typing.getAttribute("aria-invalid") !== "true") status("Clip paused. Finish the lyric to continue.");
     };
     startedAt = context.currentTime;
     node.start(startedAt, target.start + offset, clipLength() - offset);
     source = node;
     playerState();
-    if (typing.getAttribute("aria-invalid") !== "true") {
+    if (session.memory) {
+      if (!clipStats.previewed) previewMemoryLyric(target.lyric);
+      else if (!typing.disabled) status("Press Enter to submit this line.");
+    } else if (typing.getAttribute("aria-invalid") !== "true") {
       status("Listening… you can type while the clip plays.");
     }
   } catch {
-    status("Playback couldn’t start. Press Play to try again.", true);
+    if (target === chunk() && attempt === clipStats && !complete) {
+      status("Playback couldn’t start. Press Play to try again.", true);
+    }
   }
 }
 
@@ -393,12 +404,14 @@ function showTranscript(matchEnd = transcriptMatchEnd) {
 
 function showChunk() {
   stop();
+  clearTimeout(previewTimer);
   revision++;
   offset = 0;
   heard = false;
   const target = chunk().lyric;
   expected = characters(target);
-  upcoming.replaceChildren(...session.chunks.slice(index + 1, index + 3).map(({ lyric }) => {
+  const nextCues = session.memory ? [] : session.chunks.slice(index + 1, index + 3);
+  upcoming.replaceChildren(...nextCues.map(({ lyric }) => {
     const line = document.createElement("p");
     line.dir = "auto";
     line.textContent = lyric;
@@ -408,21 +421,66 @@ function showChunk() {
   clipStats = { prefix: 0, mistake: false, timingOpen: true, input: [] };
   waveform = measureWave();
   lyric.classList.remove("complete");
-  lyric.setAttribute("aria-label", target);
   typing.value = "";
-  typing.disabled = false;
-  showTranscript(0);
   typing.removeAttribute("aria-invalid");
   play.disabled = false;
   replay.disabled = false;
-  paintLyric();
-  animateFeedback(cue, [{ transform: "translateY(10px)", opacity: .55 }, { transform: "translateY(0)", opacity: 1 }], 380);
-  renderStats();
+  if (session.memory) {
+    lyric.hidden = true;
+    lyric.removeAttribute("aria-label");
+    lyric.replaceChildren();
+    memoryPrompt.hidden = true;
+    memorySubmit.hidden = false;
+    memorySubmit.disabled = typing.disabled = true;
+    transcript.replaceChildren();
+    status("Starting the clip…");
+  } else {
+    memoryPrompt.hidden = memorySubmit.hidden = true;
+    lyric.hidden = false;
+    lyric.setAttribute("aria-label", target);
+    typing.disabled = false;
+    showTranscript(0);
+    paintLyric();
+    animateFeedback(cue, [{ transform: "translateY(10px)", opacity: .55 }, { transform: "translateY(0)", opacity: 1 }], 380);
+    renderStats();
+    status("Press Play, then type the lyric.");
+    typing.focus({ preventScroll: true });
+  }
   renderProgress();
   playerState();
-  status("Press Play, then type the lyric.");
-  typing.focus({ preventScroll: true });
   start();
+}
+
+function previewMemoryLyric(text) {
+  clipStats.previewed = true;
+  lyric.textContent = text;
+  lyric.hidden = false;
+  status("Read and listen.");
+  lyric.focus({ preventScroll: true });
+  previewTimer = setTimeout(() => {
+    lyric.hidden = true;
+    lyric.replaceChildren();
+    memoryPrompt.hidden = false;
+    typing.disabled = memorySubmit.disabled = false;
+    status("Press Enter to submit this line.");
+    showTranscript(0);
+    typing.focus({ preventScroll: true });
+  }, 2000);
+}
+
+function submitMemoryLine() {
+  if (!session?.memory || complete || typing.disabled) return;
+  runStats.answers.push(typing.value);
+  if (index + 1 < session.chunks.length) {
+    index++;
+    showChunk();
+    return;
+  }
+  stop();
+  finishTrackUI();
+  renderMemoryResults(session, runStats.answers);
+  status("Memory run complete. Review your answers.");
+  showResults();
 }
 
 function advance() {
@@ -459,22 +517,10 @@ function advance() {
     showChunk();
     return;
   }
-  complete = true;
-  lyric.classList.add("complete");
-  lyric.removeAttribute("aria-label");
-  lyric.textContent = "Track complete";
-  upcoming.hidden = true;
-  typing.value = "";
-  transcript.textContent = "";
-  typing.disabled = true;
-  play.disabled = true;
-  replay.querySelector(".replay-label").textContent = "View results";
-  replay.querySelector("kbd").hidden = true;
-  replay.focus();
+  finishTrackUI();
   const finish = { score: runStats.score, time: Math.round(performance.now() - runStats.started), date: Date.now() };
   const result = `Finished in ${finishTime(finish.time)} with ${number.format(finish.score)} points.`;
   status(result);
-  renderProgress();
   byId("results-track").textContent = `${session.title} · ${difficulties[session.difficulty].label}`;
   byId("results-score").textContent = number.format(finish.score);
   byId("results-misses").textContent = number.format(runStats.misses);
@@ -488,7 +534,26 @@ function advance() {
   recordFinish(session, runStats, finish, result);
 }
 
+function finishTrackUI() {
+  complete = true;
+  lyric.hidden = false;
+  lyric.classList.add("complete");
+  lyric.removeAttribute("aria-label");
+  lyric.textContent = "Track complete";
+  upcoming.hidden = memoryPrompt.hidden = memorySubmit.hidden = true;
+  typing.value = "";
+  transcript.textContent = "";
+  typing.disabled = play.disabled = true;
+  replay.querySelector(".replay-label").textContent = "View results";
+  replay.querySelector("kbd").hidden = true;
+  replay.focus();
+  renderProgress();
+}
+
 function showResults() {
+  byId("practice-results").hidden = byId("results-status").hidden = session.memory;
+  byId("memory-results").hidden = !session.memory;
+  byId("results-score-label").textContent = session.memory ? "Word accuracy" : "Score";
   results.showModal();
   byId("results-title").focus();
 }
@@ -513,6 +578,10 @@ function countInput(input) {
 
 async function typed() {
   if (!session || complete) return;
+  if (session.memory) {
+    showTranscript(typing.value.length);
+    return;
+  }
   const change = ++revision;
   const now = performance.now();
   clipStats.started ??= now;
@@ -569,6 +638,7 @@ function updateSetup() {
   difficultyField.disabled = busy;
   song.disabled = lrc.disabled = cover.disabled = removeCover.disabled = songName.disabled = artistName.disabled = busy;
   byId("change").disabled = byId("library-add").disabled = byId("open-manager").disabled = busy;
+  memoryMode.disabled = busy;
   byId("listen-play-track").disabled = byId("listen-back").disabled = busy;
   for (const button of library.querySelectorAll("button")) button.disabled = busy;
   importBundles.disabled = managerBack.disabled = byId("manager-add").disabled = busy;
@@ -656,13 +726,20 @@ async function runSetup(message, task, report = sourceStatus) {
 
 function openTrack({ id, audio, lyrics, title, artist, bpm, cover: artwork }, report = sourceStatus) {
   const difficulty = selectedDifficulty();
+  const memory = memoryMode.checked;
   context.resume().catch(() => {});
   return runSetup("Opening track…", async () => {
     const { buffer, chunks: original } = await prepareTrack(audio, lyrics);
     const target = difficulties[difficulty].target;
     const chunks = target ? original.map((cue) => ({ ...cue, lyric: target(cue.lyric) })).filter((cue) => cue.lyric) : original;
     if (!chunks.length) throw new Error("This track has no lyrics to type in this mode. Choose Hard to play it.");
-    session = { id, title, buffer, chunks, difficulty };
+    session = { id, title, buffer, chunks, difficulty, memory };
+    byId("session").classList.toggle("memory-session", memory);
+    byId("session-title").textContent = memory ? "Memory mode" : "Play";
+    byId("session-detail").textContent = memory
+      ? "Read the lyric, then type it from memory. Review your answers at the end."
+      : "The next clip starts as soon as you match the lyric.";
+    byId("practice-scoreboard").hidden = memory;
     gameProgress.max = buffer.duration;
     byId("track-title").textContent = title;
     byId("track-title").title = title;
@@ -1302,6 +1379,7 @@ function saveSong(exportLrc) {
 }
 
 function leavePractice(page) {
+  clearTimeout(previewTimer);
   stop();
   session = undefined;
   revision++;
@@ -1405,6 +1483,7 @@ play.addEventListener("click", () => {
   }
 });
 replay.addEventListener("click", restartClip);
+memorySubmit.addEventListener("click", submitMemoryLine);
 byId("files").addEventListener("submit", (event) => {
   event.preventDefault();
   saveSong(event.submitter === saveLrc);
@@ -1599,7 +1678,9 @@ difficultyField.addEventListener("change", selectDifficulty);
 typing.addEventListener("selectionchange", () => showTranscript());
 typing.addEventListener("compositionend", typed);
 typing.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && !event.isComposing) event.preventDefault();
+  if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
+  event.preventDefault();
+  if (!event.repeat) submitMemoryLine();
 });
 document.addEventListener("click", (event) => {
   if (!session || complete || event.target.closest("button, input, label")) return;
@@ -1612,6 +1693,7 @@ document.addEventListener("keydown", (event) => {
     restartClip();
     return;
   }
+  if (session.memory && typing.disabled) return;
   if (event.target === typing || event.metaKey || (event.ctrlKey || event.altKey) && !event.getModifierState("AltGraph")) return;
   if (event.key === " " && event.target.closest?.("button, input, .file-control")) return;
   const backspace = event.key === "Backspace";
