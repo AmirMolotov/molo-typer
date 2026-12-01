@@ -150,11 +150,13 @@ function showPage(page) {
   byId("topbar").hidden = page === "menu";
   if (page === "library-manager") renderLibraryManager();
   if (page === "multiplayer") {
+    syncRaceLayout();
     renderRaceSongOptions();
     refreshPublicRooms();
   } else clearTimeout(publicRoomsTimer);
   window.scrollTo(0, 0);
-  if (page !== "session") byId(page).querySelector("h1").focus();
+  if (page === "multiplayer") focusRacePanel();
+  else if (page !== "session") byId(page).querySelector("h1").focus();
 }
 
 function openManager(from) {

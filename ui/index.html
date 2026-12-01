@@ -57,53 +57,97 @@
       </form>
     </section>
 
-    <section class="setup" id="multiplayer" aria-labelledby="race-title" hidden>
-      <h1 id="race-title" tabindex="-1">Multiplayer</h1>
-      <div class="race-profile"><p id="race-player-name"></p><button id="race-settings" class="subtle" type="button">Settings</button></div>
+    <section class="setup" id="multiplayer" aria-label="Multiplayer" hidden>
+      <header class="race-masthead">
+        <button id="race-back" class="subtle" type="button" hidden>Back to Multiplayer</button>
+        <div class="race-profile"><p id="race-player-name"></p><button id="race-settings" class="subtle" type="button">Settings</button></div>
+      </header>
       <div id="race-entry">
-        <section class="race-form" aria-labelledby="public-rooms-title">
-          <h2 id="public-rooms-title" tabindex="-1">Public rooms</h2>
-          <p id="public-rooms-status">Looking for public rooms…</p>
-          <ul id="public-rooms" class="public-rooms"></ul>
+        <div class="editor-launch race-launch" data-race-view="menu">
+          <div>
+            <h1 id="race-title" tabindex="-1">Multiplayer</h1>
+            <nav class="editor-choice-list" aria-label="Multiplayer menu">
+              <button id="race-open-public" class="editor-choice" data-race-open="public" type="button">
+                <span class="editor-choice-icon public-icon" aria-hidden="true"></span>
+                <span class="editor-choice-label"><strong>Browse public rooms</strong><small>Find an open race</small></span>
+              </button>
+              <button id="race-open-code" class="editor-choice" data-race-open="code" type="button">
+                <span class="editor-choice-icon code-icon" aria-hidden="true"></span>
+                <span class="editor-choice-label"><strong>Join with a code</strong><small>Use a six-character invite</small></span>
+              </button>
+              <button id="race-open-host" class="editor-choice" data-race-open="host" type="button">
+                <span class="editor-choice-icon host-icon" aria-hidden="true"></span>
+                <span class="editor-choice-label"><strong>Host a race</strong><small>Choose a bundled song</small></span>
+              </button>
+            </nav>
+          </div>
+          <div class="race-preview" aria-hidden="true">
+            <div class="race-preview-board">
+              <div><i></i><span><b></b></span></div>
+              <div><i></i><span><b></b></span></div>
+              <div><i></i><span><b></b></span></div>
+            </div>
+          </div>
+        </div>
+
+        <section class="race-page" data-race-view="public" aria-labelledby="public-rooms-title" hidden>
+          <h2 class="race-page-title" id="public-rooms-title" tabindex="-1">Public rooms</h2>
+          <div class="race-surface">
+            <p id="public-rooms-status">Looking for public rooms…</p>
+            <ul id="public-rooms" class="public-rooms"></ul>
+          </div>
         </section>
-        <form class="race-form" id="race-join">
-          <h2>Join with a code</h2>
-          <div class="race-form-row">
+
+        <section class="race-page" data-race-view="code" aria-labelledby="race-code-title" hidden>
+          <h2 class="race-page-title" id="race-code-title" tabindex="-1">Join with a code</h2>
+          <form class="race-form race-surface" id="race-join">
             <label for="race-code">Room code</label>
-            <input id="race-code" type="text" maxlength="6" required spellcheck="false" autocapitalize="characters" autocomplete="off">
-            <button type="submit" class="primary">Join room</button>
-          </div>
-        </form>
-        <form class="race-form" id="race-host">
-          <h2>Host a race</h2>
-          <div class="race-form-row">
-            <label for="race-song">Bundled song</label>
-            <select id="race-song" required aria-describedby="race-song-help"></select>
-            <label for="race-difficulty">Difficulty</label>
-            <select id="race-difficulty">
-              <option value="easy">Easy</option>
-              <option value="normal" selected>Normal</option>
-              <option value="hard">Hard</option>
-            </select>
-          </div>
-          <p id="race-song-help">Everyone needs the same song in their library.</p>
-          <div class="race-host-access">
-            <fieldset class="difficulty" id="race-access" aria-describedby="race-access-help">
-              <legend>Room access</legend>
-              <div class="difficulty-options">
-                <label><input type="radio" name="race-access" value="code" checked><span>Code only</span></label>
-                <label><input type="radio" name="race-access" value="public"><span>Public</span></label>
+            <div class="race-form-row">
+              <input id="race-code" type="text" maxlength="6" required spellcheck="false" autocapitalize="characters" autocomplete="off">
+              <button type="submit" class="primary">Join room</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="race-page" data-race-view="host" aria-labelledby="race-host-title" hidden>
+          <h2 class="race-page-title" id="race-host-title" tabindex="-1">Host a race</h2>
+          <form class="race-form race-surface" id="race-host">
+            <div class="race-host-fields">
+              <div>
+                <label for="race-song">Bundled song</label>
+                <select id="race-song" required aria-describedby="race-song-help"></select>
               </div>
-              <p id="race-access-help">Only players with the room code can join.</p>
-            </fieldset>
-            <button type="submit" class="secondary" id="create-race">Create room</button>
-          </div>
-        </form>
-        <button id="race-import" type="button" class="secondary" hidden>Open Library</button>
+              <div>
+                <label for="race-difficulty">Difficulty</label>
+                <select id="race-difficulty">
+                  <option value="easy">Easy</option>
+                  <option value="normal" selected>Normal</option>
+                  <option value="hard">Hard</option>
+                </select>
+              </div>
+            </div>
+            <p id="race-song-help">Everyone needs the same song in their library.</p>
+            <div class="race-host-access">
+              <fieldset class="difficulty" id="race-access" aria-describedby="race-access-help">
+                <legend>Room access</legend>
+                <div class="difficulty-options">
+                  <label><input type="radio" name="race-access" value="code" checked><span>Code only</span></label>
+                  <label><input type="radio" name="race-access" value="public"><span>Public</span></label>
+                </div>
+                <p id="race-access-help">Only players with the room code can join.</p>
+              </fieldset>
+              <button type="submit" class="primary" id="create-race">Create room</button>
+            </div>
+          </form>
+        </section>
+        <div class="race-page race-library-action">
+          <button id="race-import" type="button" class="secondary" hidden>Open Library</button>
+        </div>
       </div>
-      <div id="race-lobby" class="race-lobby" hidden>
+
+      <section id="race-lobby" class="race-page race-lobby race-surface" aria-labelledby="race-track" hidden>
         <div class="race-lobby-header">
-          <div><h2 id="race-track" dir="auto" tabindex="-1"></h2><p id="race-track-details"></p></div>
+          <div><h2 class="race-page-title" id="race-track" dir="auto" tabindex="-1"></h2><p id="race-track-details"></p></div>
           <button class="secondary race-copy" id="copy-race-code" type="button" aria-label="Copy room code"><small>Room code</small><strong id="lobby-code"></strong></button>
         </div>
         <ul class="race-roster" id="race-roster" aria-label="Players ready"></ul>
@@ -111,8 +155,8 @@
           <button class="primary" id="race-start" type="button" hidden>Start race</button>
           <button class="secondary" id="race-leave" type="button">Leave room</button>
         </div>
-      </div>
-      <p class="source-status" id="race-status" role="status"></p>
+      </section>
+      <p class="race-page source-status" id="race-status" role="status"></p>
     </section>
 
     <section class="setup" id="song-library" aria-labelledby="library-title" hidden>

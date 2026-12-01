@@ -1,6 +1,7 @@
 "use strict";
 
 let race;
+let racePage = "menu";
 let raceRevision = 0;
 let racePending = false;
 let raceNeedsBundle = false;
@@ -10,10 +11,53 @@ const localRaceHashes = new WeakMap();
 let settingsReturn = "menu";
 let raceName = localStorage.getItem("molo-typer-username") ?? "";
 
-function raceStatus(message, error = false) {
+function raceStatus(message, error = false, countdown = false) {
   const view = byId("race-status");
   if (view.textContent !== message) view.textContent = message;
   view.classList.toggle("error", error);
+  view.classList.toggle("countdown", countdown);
+}
+
+function activeRacePanel() {
+  return race ? byId("race-lobby") : byId("race-entry").querySelector(`[data-race-view="${racePage}"]`);
+}
+
+function focusRacePanel() {
+  activeRacePanel().querySelector("h1, h2").focus({ preventScroll: true });
+}
+
+function syncRaceLayout() {
+  byId("race-entry").hidden = byId("race-settings").hidden = Boolean(race);
+  byId("race-lobby").hidden = !race;
+  byId("race-back").hidden = Boolean(race) || racePage === "menu";
+  const status = byId("race-status");
+  const anchor = race ? byId("race-lobby").querySelector(".race-lobby-header") : byId("race-entry");
+  if (anchor.nextElementSibling !== status) anchor.after(status);
+  for (const panel of byId("race-entry").querySelectorAll("[data-race-view]")) {
+    panel.hidden = panel.dataset.raceView !== racePage;
+  }
+}
+
+function animateRaceMotion(element, frames, duration) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  for (const motion of element.getAnimations()) motion.cancel();
+  element.animate(frames, { duration, easing: "cubic-bezier(.23, 1, .32, 1)" });
+}
+
+function setRacePage(page, pointer = false) {
+  if (racePage === page) return;
+  for (const motion of activeRacePanel().getAnimations()) motion.cancel();
+  leaveRace();
+  racePage = page;
+  syncRaceLayout();
+  renderRaceSongOptions();
+  refreshPublicRooms();
+  window.scrollTo(0, 0);
+  focusRacePanel();
+  if (pointer) {
+    const shift = page === "menu" ? -8 : 8;
+    animateRaceMotion(activeRacePanel(), [{ opacity: .65, transform: `translateX(${shift}px)` }, { opacity: 1, transform: "none" }], 180);
+  }
 }
 
 function showRaceSettings(from) {
@@ -34,7 +78,7 @@ function renderRaceSongOptions() {
     ? "Everyone needs the same song in their library."
     : "Import a bundle or export songs from Library to host.";
   picker.disabled = !options.length;
-  byId("race-import").hidden = Boolean(options.length) && !raceNeedsBundle;
+  byId("race-import").hidden = !raceNeedsBundle && (racePage !== "host" || options.length > 0);
   byId("race-import").disabled = racePending;
   byId("create-race").disabled = racePending || !options.length;
   byId("race-join").querySelector("button").disabled = racePending;
@@ -92,7 +136,7 @@ function renderPublicRooms(rooms, message) {
 
 async function refreshPublicRooms() {
   clearTimeout(publicRoomsTimer);
-  const visible = () => !race && !byId("multiplayer").hidden && !byId("race-entry").hidden;
+  const visible = () => racePage === "public" && !race && !byId("multiplayer").hidden;
   if (!visible() || publicRoomsPending) return;
   publicRoomsPending = true;
   try {
@@ -121,8 +165,7 @@ function showRaceRoom(snapshot, delay) {
   const active = race;
   active.snapshot = snapshot;
   clearTimeout(publicRoomsTimer);
-  byId("race-entry").hidden = byId("race-settings").hidden = true;
-  byId("race-lobby").hidden = false;
+  if (byId("race-lobby").hidden) syncRaceLayout();
   const host = snapshot.host_id === active.id;
   const countdown = snapshot.starts_in_ms;
   const start = byId("race-start");
@@ -162,7 +205,12 @@ function tickRaceStart(active) {
   if (race !== active) return;
   const remaining = active.deadline - performance.now();
   if (remaining > 0) {
-    raceStatus(`Race starts in ${Math.ceil(remaining / 1000)}…`);
+    const message = `Race starts in ${Math.ceil(remaining / 1000)}…`;
+    const view = byId("race-status");
+    if (view.textContent !== message) {
+      raceStatus(message, false, true);
+      animateRaceMotion(view, [{ opacity: .55, transform: "scale(.96)" }, { opacity: 1, transform: "none" }], 190);
+    }
     active.startTimer = setTimeout(() => tickRaceStart(active), (remaining % 1000 || 1000) + 10);
     return;
   }
@@ -261,8 +309,7 @@ function leaveRace(notify = true) {
     clearTimeout(previous.startTimer);
     if (notify) raceCommand("leave", { code: previous.snapshot.code }, previous.token).catch(() => {});
   }
-  byId("race-entry").hidden = byId("race-settings").hidden = false;
-  byId("race-lobby").hidden = true;
+  syncRaceLayout();
   raceNeedsBundle = false;
   byId("race-finish").textContent = "";
   raceStatus("");
@@ -349,7 +396,18 @@ async function openRace(command, listedCode) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  byId("open-multiplayer").addEventListener("click", () => showPage("multiplayer"));
+  byId("open-multiplayer").addEventListener("click", (event) => {
+    racePage = "menu";
+    showPage("multiplayer");
+    if (event.detail) {
+      animateRaceMotion(document.querySelector(".race-preview"),
+        [{ opacity: .65, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], 220);
+    }
+  });
+  for (const button of byId("race-entry").querySelectorAll("[data-race-open]")) {
+    button.addEventListener("click", (event) => setRacePage(button.dataset.raceOpen, event.detail > 0));
+  }
+  byId("race-back").addEventListener("click", (event) => setRacePage("menu", event.detail > 0));
   byId("open-settings").addEventListener("click", () => showRaceSettings("menu"));
   byId("race-settings").addEventListener("click", () => {
     leaveRace();
@@ -388,7 +446,7 @@ document.addEventListener("DOMContentLoaded", () => {
     leaveRace();
     renderRaceSongOptions();
     refreshPublicRooms();
-    byId("race-code").focus();
+    focusRacePanel();
   });
   byId("copy-race-code").addEventListener("click", async () => {
     try {
