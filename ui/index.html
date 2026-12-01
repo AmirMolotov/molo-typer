@@ -130,9 +130,10 @@
       <div class="manager-tools">
         <button id="manager-add" class="secondary" type="button">Add a song</button>
         <label class="file-control"><input id="import-bundles" type="file" accept=".molobundle" multiple aria-label="Import song bundles"><span>Import bundles</span></label>
-        <button id="export-bundle" class="primary" type="button" disabled>Export selected</button>
+        <button id="export-bundle" class="primary" type="button" aria-describedby="bundle-export-note" disabled>Export selected</button>
         <button id="delete-songs" class="secondary" type="button" disabled>Delete selected</button>
       </div>
+      <p id="bundle-export-note" class="source-status" hidden>Saving a bundle makes its songs read only in your library.</p>
       <p id="manager-status" class="source-status" role="status"></p>
       <p id="manager-empty" class="source-status" hidden>Import a bundle or add your first song.</p>
       <table id="manager-table" hidden>

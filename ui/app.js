@@ -732,12 +732,21 @@ async function typed() {
   }
 }
 
+function songIsReadOnly(song) {
+  return Boolean(song?.contentHash || song?.bundleExported);
+}
+
+function withSongWrites(task) {
+  return navigator.locks.request("molo-typer-song-library", task);
+}
+
 function updateSetup() {
-  save.disabled = saveLrc.disabled = busy || !(editingSong || audioFile) ||
+  const readOnly = songIsReadOnly(editingSong);
+  save.disabled = saveLrc.disabled = busy || readOnly || !(editingSong || audioFile) ||
     !editorLyrics.value.trim() || !songName.value.trim();
-  stampLine.disabled = busy || !Number.isFinite(editorAudio.duration);
-  editorBack.disabled = editorLyrics.disabled = busy;
-  editorLanguages.disabled = byId("editor-open-details").disabled = busy;
+  stampLine.disabled = busy || readOnly || !Number.isFinite(editorAudio.duration);
+  editorBack.disabled = busy;
+  editorLyrics.disabled = editorLanguages.disabled = byId("editor-open-details").disabled = busy || readOnly;
   difficultyField.disabled = busy;
   song.disabled = lrc.disabled = cover.disabled = removeCover.disabled = songName.disabled = artistName.disabled = busy;
   byId("change").disabled = byId("library-add").disabled = byId("open-manager").disabled = byId("library-history").disabled = busy;
@@ -795,15 +804,15 @@ async function updateTrackTempo(track, buffer) {
   const bpm = await analyzeTempo(buffer);
   if (session === track) byId("track-bpm").textContent = bpmLabel(bpm);
   try {
-    const saved = await libraryRequest("readwrite", (store) => {
+    const saved = await withSongWrites(() => libraryRequest("readwrite", (store) => {
       const request = store.get(track.id);
       request.onsuccess = () => {
-        if (request.result && !request.result.contentHash) store.put({ ...request.result, bpm });
+        if (request.result && !songIsReadOnly(request.result)) store.put({ ...request.result, bpm });
       };
       return request;
-    });
+    }));
     const entry = savedSongs.find((song) => song.id === track.id);
-    if (!saved || !entry || entry.contentHash) return;
+    if (!saved || !entry || songIsReadOnly(saved) || songIsReadOnly(entry)) return;
     entry.bpm = bpm;
     renderLibrary();
   } catch {
@@ -899,6 +908,7 @@ function updateManagerSelection() {
   selectAllSongs.disabled = busy || !savedSongs.length;
   exportBundle.disabled = deleteSongs.disabled = busy || !count;
   exportBundle.textContent = count ? `Export ${number.format(count)} ${count === 1 ? "song" : "songs"}` : "Export selected";
+  byId("bundle-export-note").hidden = !savedSongs.some((entry) => selectedSongs.has(entry.id) && !songIsReadOnly(entry));
   for (const checkbox of managerSongs.querySelectorAll("input")) {
     checkbox.checked = selectedSongs.has(Number(checkbox.value));
     checkbox.disabled = busy;
@@ -948,11 +958,11 @@ function renderLibraryManager() {
     edit.type = "button";
     edit.className = "secondary";
     edit.textContent = "Edit lyrics";
-    if (entry.contentHash) {
+    if (songIsReadOnly(entry)) {
       const locked = document.createElement("span");
       locked.className = "bundle-lock";
       locked.textContent = "Bundle · read only";
-      locked.title = `Song SHA-256 ${entry.contentHash}`;
+      if (entry.contentHash) locked.title = `Song SHA-256 ${entry.contentHash}`;
       row.insertCell().append(locked);
       return row;
     }
@@ -967,9 +977,9 @@ function renderLibraryManager() {
 }
 
 function exportSelectedSongs() {
-  const songs = savedSongs.filter(({ id }) => selectedSongs.has(id));
-  if (!songs.length) return;
-  const suggestedName = `molo-typer-${songs.length}-${songs.length === 1 ? "song" : "songs"}.molobundle`;
+  const ids = savedSongs.filter(({ id }) => selectedSongs.has(id)).map(({ id }) => id);
+  if (!ids.length) return;
+  const suggestedName = `molo-typer-${ids.length}-${ids.length === 1 ? "song" : "songs"}.molobundle`;
   return runSetup("Choose where to save the bundle…", async () => {
     let destination;
     try {
@@ -984,15 +994,39 @@ function exportSelectedSongs() {
       return;
     }
 
-    managerStatus("Compressing bundle…");
-    const bundle = await makeSongBundle(songs);
-    managerStatus("Saving bundle…");
-    try {
-      await bundle.stream().pipeTo(await destination.createWritable());
-    } catch {
-      throw new Error("The bundle couldn’t be saved. Choose a writable folder and try again.");
-    }
-    managerStatus(`Saved “${destination.name}”.`);
+    await withSongWrites(async () => {
+      const entries = await libraryRequest("readonly", (store) => store.getAll());
+      const byId = new Map(entries.map((entry) => [entry.id, entry]));
+      const songs = ids.map((id) => byId.get(id));
+      if (songs.some((entry) => !entry)) throw new Error("A selected song was removed. Refresh the library and select the songs again.");
+
+      managerStatus("Compressing bundle…");
+      const bundle = await makeSongBundle(songs);
+      managerStatus("Saving bundle…");
+      try {
+        await bundle.stream().pipeTo(await destination.createWritable());
+      } catch {
+        throw new Error("The bundle couldn’t be saved. Choose a writable folder and try again.");
+      }
+
+      const newlyLocked = songs.filter((entry) => !songIsReadOnly(entry));
+      if (newlyLocked.length) {
+        try {
+          await libraryRequest("readwrite", (store) => {
+            for (const entry of newlyLocked) store.put({ ...entry, bundleExported: true });
+          });
+        } catch {
+          throw new Error(`Saved “${destination.name}”, but the library couldn’t lock the songs. Free up disk space and export again.`);
+        }
+        const locked = new Set(newlyLocked.map(({ id }) => id));
+        for (const entry of savedSongs) {
+          if (locked.has(entry.id)) entry.bundleExported = true;
+        }
+        if (locked.has(editingSong?.id)) editingSong.bundleExported = true;
+        renderLibraryManager();
+      }
+      managerStatus(`Saved “${destination.name}”. The songs are read only in your library.`);
+    });
   }, managerStatus);
 }
 
@@ -1042,9 +1076,9 @@ function deleteSelectedSongs() {
   const ids = new Set(selectedSongs);
   if (!ids.size) return;
   return runSetup("Deleting songs…", async () => {
-    await libraryRequest("readwrite", (store) => {
+    await withSongWrites(() => libraryRequest("readwrite", (store) => {
       for (const id of ids) store.delete(id);
-    });
+    }));
     savedSongs = savedSongs.filter(({ id }) => !ids.has(id));
     for (const id of ids) {
       selectedSongs.delete(id);
@@ -1474,14 +1508,14 @@ function showEditorStage(stage) {
   setup.dataset.stage = stage;
   for (const id of stages) byId(`editor-${id}`).hidden = id !== stage;
   byId("editor-open-details").hidden = stage !== "workspace";
-  byId("editor-resume").hidden = !(audioFile || editingSong);
+  byId("editor-resume").hidden = songIsReadOnly(editingSong) || !(audioFile || editingSong);
   byId("editor-draft-name").textContent = editingSong?.title ?? songName.value;
   editorBack.textContent = stage === "start" ? "Back" : "Editor start";
   byId("setup-title").focus({ preventScroll: true });
 }
 
 function openEditor(from, entry) {
-  if (busy || entry?.contentHash) return;
+  if (busy || songIsReadOnly(entry)) return;
   const switching = entry && editingSong?.id !== entry.id;
   if (switching && editorDirty && !window.confirm("Discard your unsaved changes?")) return;
   if (switching) resetEditor();
@@ -1507,7 +1541,7 @@ function openEditor(from, entry) {
 }
 
 function saveSong(exportLrc) {
-  if (save.disabled || editingSong?.contentHash) return;
+  if (save.disabled || songIsReadOnly(editingSong)) return;
   const title = songName.value.trim();
   const artist = artistName.value.trim() || "Unknown artist";
   const requested = editorLanguages.value.split(",").map((value) => value.trim()).filter(Boolean);
@@ -1549,28 +1583,31 @@ function saveSong(exportLrc) {
       bpm: await analyzeTempo(buffer),
       addedAt: Date.now()
     };
-    if (destination) {
-      try {
-        await lyrics.stream().pipeTo(await destination.createWritable());
-      } catch {
-        throw new Error("The LRC couldn’t be exported. Choose a writable folder and try again.");
+    await withSongWrites(async () => {
+      let original;
+      if (editingSong) {
+        original = await libraryRequest("readonly", (store) => store.get(editingSong.id));
+        if (songIsReadOnly(original)) {
+          editingSong = original;
+          throw new Error("This song is read only because it belongs to a bundle.");
+        }
+        if (!original) throw new Error("This song was removed from your library.");
       }
-    }
-    const songId = editingSong?.id;
-    try {
-      await libraryRequest("readwrite", (store) => {
-        if (entry) return store.add(entry);
-        const request = store.get(songId);
-        request.onsuccess = () => {
-          if (request.result && !request.result.contentHash) store.put({ ...request.result, title, artist, cover: coverFile, lyrics, lyricLanguages });
-          else store.transaction.abort();
-        };
-        return request;
-      });
-    } catch {
-      const prefix = destination ? `Exported “${destination.name}”. ` : "";
-      throw new Error(`${prefix}The library couldn’t save this song. Check that it’s available and try again.`);
-    }
+      if (destination) {
+        try {
+          await lyrics.stream().pipeTo(await destination.createWritable());
+        } catch {
+          throw new Error("The LRC couldn’t be exported. Choose a writable folder and try again.");
+        }
+      }
+      try {
+        await libraryRequest("readwrite", (store) => entry ? store.add(entry)
+          : store.put({ ...original, title, artist, cover: coverFile, lyrics, lyricLanguages }));
+      } catch {
+        const prefix = destination ? `Exported “${destination.name}”. ` : "";
+        throw new Error(`${prefix}The library couldn’t save this song. Check that it’s available and try again.`);
+      }
+    });
     const page = editingSong ? editorReturn : "song-library";
     resetEditor();
     const refreshed = await refreshLibrary();
@@ -1775,7 +1812,7 @@ editorBack.addEventListener("click", () => {
 byId("editor-local").addEventListener("click", () => song.click());
 byId("editor-existing").addEventListener("click", () => {
   const list = byId("editor-saved-songs");
-  const editable = savedSongs.filter((entry) => !entry.contentHash);
+  const editable = savedSongs.filter((entry) => !songIsReadOnly(entry));
   list.replaceChildren(...editable.map((entry) => {
     const item = document.createElement("li");
     const button = document.createElement("button");
@@ -1800,7 +1837,7 @@ byId("editor-existing").addEventListener("click", () => {
   }));
   if (!editable.length) {
     const empty = document.createElement("li");
-    empty.textContent = "No editable songs. Songs imported from bundles are read only.";
+    empty.textContent = "No editable songs. Songs in bundles are read only.";
     list.append(empty);
   }
   showEditorStage("saved");

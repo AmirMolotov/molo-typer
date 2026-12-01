@@ -46,7 +46,7 @@ After opening a local MP3, choose **Find lyrics** to search [LRCLIB](https://lrc
 
 In **Song details**, select **Find song details** to search [MusicBrainz](https://musicbrainz.org/) using the title and optional artist. Pick a recording to add its title, artist, and available [Cover Art Archive](https://coverartarchive.org/) image. You can also label lyrics in one or more languages (for example, `en, fa`). Language labels appear in the library and carry over in song bundles.
 
-Select one or more songs and choose **Export**. Pick a name and folder for the `.molobundle` file, then select **Save**. Choose **Import bundles** to add songs from one or more of those files. A bundle includes the MP3, timed lyrics, optional cover art, song details, and any known date added. Imports add copies to your library and retain the addition date from the bundle when available.
+Select one or more songs and choose **Export**. Pick a name and folder for the `.molobundle` file, then select **Save**. Saving the bundle makes the selected songs read only in your library. Choose **Import bundles** to add songs from one or more of those files. A bundle includes the MP3, timed lyrics, optional cover art, song details, and any known date added. Imports add copies to your library and retain the addition date from the bundle when available.
 
 Select one or more songs and choose **Delete selected** to remove them and their scores from the library. Confirm the deletion in the dialog.
 

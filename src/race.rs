@@ -2,6 +2,8 @@ use serde_json::Value;
 use std::{sync::OnceLock, time::Duration};
 
 const SERVER: &str = "https://scheduler.momentummania.com/molo-typer/v1/room";
+// The room version tracks gameplay compatibility across desktop releases.
+const RACE_RULESET: &str = "0.1.19";
 const UNAVAILABLE: &str = "Couldn’t reach multiplayer. Check your connection and try again.";
 
 pub fn relay(input: &[u8]) -> Result<(u16, Vec<u8>), &'static str> {
@@ -12,9 +14,9 @@ pub fn relay(input: &[u8]) -> Result<(u16, Vec<u8>), &'static str> {
         serde_json::from_slice(input).map_err(|_| "Invalid multiplayer request.")?;
     match command["command"].as_str() {
         Some("host") if command["track"].is_object() => {
-            command["track"]["version"] = env!("CARGO_PKG_VERSION").into()
+            command["track"]["version"] = RACE_RULESET.into()
         }
-        Some("join") => command["version"] = env!("CARGO_PKG_VERSION").into(),
+        Some("join") => command["version"] = RACE_RULESET.into(),
         _ => {}
     }
     static CLIENT: OnceLock<(ureq::Agent, String)> = OnceLock::new();
