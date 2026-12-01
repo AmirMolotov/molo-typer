@@ -146,16 +146,17 @@ function showPage(page) {
   if (page !== "listen") stopListening();
   if (page !== "setup") editorAudio.pause();
   if (page !== "history" && !byId("history").hidden) leaveHistory();
-  for (const id of ["menu", "song-library", "library-manager", "setup", "listen", "history", "session"]) byId(id).hidden = id !== page;
+  for (const id of ["menu", "song-library", "library-manager", "setup", "listen", "history", "multiplayer", "settings", "session"]) byId(id).hidden = id !== page;
   byId("topbar").hidden = page === "menu";
   if (page === "library-manager") renderLibraryManager();
+  if (page === "multiplayer") renderRaceSongOptions();
   window.scrollTo(0, 0);
   if (page !== "session") byId(page).querySelector("h1").focus();
 }
 
 function openManager(from) {
   managerBack.dataset.page = from;
-  managerBack.textContent = from === "menu" ? "Back to main menu" : "Back to song select";
+  managerBack.textContent = { menu: "Back to main menu", "song-library": "Back to song select", multiplayer: "Back to multiplayer" }[from];
   showPage("library-manager");
 }
 
@@ -209,6 +210,7 @@ function sourceStatus(message, error = false) {
 }
 
 function animateFeedback(element, keyframes, duration) {
+  if (session?.race) return;
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   for (const animation of element.getAnimations()) animation.cancel();
   return element.animate(keyframes, { duration, easing: "cubic-bezier(.16, 1, .3, 1)" });
@@ -465,7 +467,7 @@ function showChunk() {
     typing.disabled = false;
     showTranscript(0);
     paintLyric();
-    animateFeedback(cue, [{ transform: "translateY(10px)", opacity: .55 }, { transform: "translateY(0)", opacity: 1 }], 380);
+    if (!session.race) animateFeedback(cue, [{ transform: "translateY(10px)", opacity: .55 }, { transform: "translateY(0)", opacity: 1 }], 380);
     renderStats();
     status("Press Play, then type the lyric.");
     typing.focus({ preventScroll: true });
@@ -590,6 +592,7 @@ function advance() {
     { transform: "scale(1)", color: "var(--accent)" }
   ], 680);
   renderStats();
+  if (session.race) publishRaceProgress(index + 1, runStats.score);
   if (index + 1 < session.chunks.length) {
     index++;
     showChunk();
@@ -599,6 +602,11 @@ function advance() {
   const finish = { score: runStats.score, time: Math.round(performance.now() - runStats.started), date: Date.now() };
   const result = `Finished in ${finishTime(finish.time)} with ${number.format(finish.score)} points.`;
   status(result);
+  if (session.race) {
+    byId("race-finish").hidden = false;
+    byId("race-standings-title").focus();
+    return;
+  }
   byId("results-track").textContent = `${session.title} · ${difficulties[session.difficulty].label}`;
   byId("results-score").textContent = number.format(finish.score);
   byId("results-misses").textContent = number.format(runStats.misses);
@@ -632,7 +640,7 @@ function finishTrackUI() {
   replay.disabled = false;
   replay.querySelector(".replay-label").textContent = "View results";
   replay.querySelector("kbd").hidden = true;
-  replay.focus();
+  if (!session.race) replay.focus();
   renderProgress();
 }
 
@@ -703,6 +711,7 @@ async function typed() {
   }
   typing.setAttribute("aria-invalid", String(mistake));
   renderStats(true);
+  if (session.race) setRacePosition(prefix / expected.length);
   if (mistake) {
     status(prefix === expected.length ? "Remove the extra characters to continue." : "Press Backspace to fix the first mismatch.", true);
     return;
@@ -789,12 +798,12 @@ async function updateTrackTempo(track, buffer) {
     const saved = await libraryRequest("readwrite", (store) => {
       const request = store.get(track.id);
       request.onsuccess = () => {
-        if (request.result) store.put({ ...request.result, bpm });
+        if (request.result && !request.result.contentHash) store.put({ ...request.result, bpm });
       };
       return request;
     });
     const entry = savedSongs.find((song) => song.id === track.id);
-    if (!saved || !entry) return;
+    if (!saved || !entry || entry.contentHash) return;
     entry.bpm = bpm;
     renderLibrary();
   } catch {
@@ -824,36 +833,50 @@ function choosePlayMode(entry, report) {
   modePicker.showModal();
 }
 
-function openTrack({ id, audio, lyrics, title, artist, bpm, cover: artwork }, mode, report) {
+async function prepareSession({ id, audio, lyrics, title, artist, bpm, cover: artwork }, difficulty, mode) {
+  const { buffer, chunks: original } = await prepareTrack(audio, lyrics);
+  const target = difficulties[difficulty].target;
+  const chunks = original.map((cue) => {
+    const lyric = target ? target(cue.lyric) : cue.lyric;
+    if (mode === "standard") return { ...cue, lyric };
+    const length = characters(lyric).filter((character) => !/^\s+$/u.test(character)).length;
+    return { ...cue, lyric, recallSeconds: recallDuration(length) };
+  }).filter((cue) => cue.lyric);
+  if (!chunks.length) throw new Error("This track has no lyrics to type in this mode. Choose Hard to play it.");
+  return { id, title, artist, bpm, artwork, buffer, chunks, difficulty, mode };
+}
+
+function openPreparedTrack(track) {
+  session = track;
+  const { title, artist, bpm, artwork, buffer, mode } = track;
+  byId("session").classList.toggle("race-session", Boolean(track.race));
+  byId("session").classList.toggle("memory-session", mode === "memory");
+  byId("session").classList.toggle("recall-session", recallMode());
+  byId("session-title").textContent = track.race ? "Multiplayer race" : playModes[mode].title;
+  byId("session-detail").textContent = track.race ? "Type each lyric to advance." : playModes[mode].detail;
+  byId("practice-scoreboard").hidden = recallMode();
+  byId("best-label").parentElement.hidden = Boolean(track.race);
+  byId("race-standings").hidden = !track.race;
+  byId("race-finish").hidden = true;
+  replay.hidden = Boolean(track.race);
+  gameProgress.max = buffer.duration;
+  byId("track-title").textContent = title;
+  byId("track-title").title = title;
+  byId("track-artist").textContent = artist || "Local audio";
+  byId("track-bpm").textContent = bpmLabel(bpm);
+  const artworkSlot = byId("track-cover");
+  artworkSlot.replaceChildren(...(artwork ? [coverImage(artwork)] : []));
+  artworkSlot.hidden = !artwork;
+  showPage("session");
+  resetRun();
+  if (bpm === undefined && !track.race) updateTrackTempo(track, buffer);
+}
+
+function openTrack(entry, mode, report) {
   const difficulty = selectedDifficulty();
   context.resume().catch(() => {});
   return runSetup("Opening track…", async () => {
-    const { buffer, chunks: original } = await prepareTrack(audio, lyrics);
-    const target = difficulties[difficulty].target;
-    const chunks = original.map((cue) => {
-      const lyric = target ? target(cue.lyric) : cue.lyric;
-      if (mode === "standard") return { ...cue, lyric };
-      const length = characters(lyric).filter((character) => !/^\s+$/u.test(character)).length;
-      return { ...cue, lyric, recallSeconds: recallDuration(length) };
-    }).filter((cue) => cue.lyric);
-    if (!chunks.length) throw new Error("This track has no lyrics to type in this mode. Choose Hard to play it.");
-    session = { id, title, buffer, chunks, difficulty, mode };
-    byId("session").classList.toggle("memory-session", mode === "memory");
-    byId("session").classList.toggle("recall-session", recallMode());
-    byId("session-title").textContent = playModes[mode].title;
-    byId("session-detail").textContent = playModes[mode].detail;
-    byId("practice-scoreboard").hidden = recallMode();
-    gameProgress.max = buffer.duration;
-    byId("track-title").textContent = title;
-    byId("track-title").title = title;
-    byId("track-artist").textContent = artist || "Local audio";
-    byId("track-bpm").textContent = bpmLabel(bpm);
-    const artworkSlot = byId("track-cover");
-    artworkSlot.replaceChildren(...(artwork ? [coverImage(artwork)] : []));
-    artworkSlot.hidden = !artwork;
-    showPage("session");
-    resetRun();
-    if (bpm === undefined) updateTrackTempo(session, buffer);
+    openPreparedTrack(await prepareSession(entry, difficulty, mode));
   }, report);
 }
 
@@ -925,6 +948,14 @@ function renderLibraryManager() {
     edit.type = "button";
     edit.className = "secondary";
     edit.textContent = "Edit lyrics";
+    if (entry.contentHash) {
+      const locked = document.createElement("span");
+      locked.className = "bundle-lock";
+      locked.textContent = "Bundle · read only";
+      locked.title = `Song SHA-256 ${entry.contentHash}`;
+      row.insertCell().append(locked);
+      return row;
+    }
     edit.setAttribute("aria-label", `Edit lyrics for ${entry.title} by ${entry.artist}`);
     edit.addEventListener("click", () => openEditor("library-manager", entry));
     row.insertCell().append(edit);
@@ -953,7 +984,8 @@ function exportSelectedSongs() {
       return;
     }
 
-    const bundle = makeSongBundle(songs);
+    managerStatus("Compressing bundle…");
+    const bundle = await makeSongBundle(songs);
     managerStatus("Saving bundle…");
     try {
       await bundle.stream().pipeTo(await destination.createWritable());
@@ -969,27 +1001,39 @@ function importSelectedBundles() {
   if (!files.length) return;
   importBundles.value = "";
   return runSetup("Reading bundles…", async () => {
-    const songs = [];
+    const songs = new Map();
+    const recorded = new Set(savedSongs.map(({ contentHash }) => contentHash));
     for (const file of files) {
       for (const entry of await readSongBundle(file)) {
+        if (recorded.has(entry.contentHash) || songs.has(entry.contentHash)) continue;
         try {
           await prepareTrack(entry.audio, entry.lyrics);
         } catch (error) {
           throw new Error(`“${entry.title}” in “${file.name}” couldn’t be imported. ${error.message}`);
         }
-        songs.push(entry);
+        songs.set(entry.contentHash, entry);
       }
     }
+    let count = 0;
     try {
       await libraryRequest("readwrite", (store) => {
-        for (const entry of songs) store.add(entry);
+        for (const entry of songs.values()) {
+          const existing = store.index("contentHash").getKey(entry.contentHash);
+          existing.onsuccess = () => {
+            if (existing.result === undefined) {
+              store.add(entry);
+              count++;
+            }
+          };
+        }
       });
     } catch {
       throw new Error("The bundles couldn’t be saved. Check your available disk space and try again.");
     }
     selectedSongs.clear();
     const refreshed = await refreshLibrary();
-    const imported = `Imported ${number.format(songs.length)} ${songs.length === 1 ? "song" : "songs"}.`;
+    const imported = count ? `Imported ${number.format(count)} ${count === 1 ? "song" : "songs"}.`
+      : "These bundle songs are already in your library.";
     managerStatus(refreshed ? imported : `${imported} Reopen the app to refresh the library.`, !refreshed);
   }, managerStatus);
 }
@@ -1130,12 +1174,15 @@ function openLibrary(storeName) {
   const name = songs ? "molo-typer-library" : "molo-typer-scores";
   if (!libraryConnections.has(name)) {
     libraryConnections.set(name, new Promise((resolve, reject) => {
-      const request = indexedDB.open(name, songs ? 1 : 2);
+      const request = indexedDB.open(name, 2);
       let blocked = false;
       request.onupgradeneeded = ({ oldVersion }) => {
         const database = request.result;
-        if (songs) database.createObjectStore("songs", { keyPath: "id", autoIncrement: true });
-        else {
+        if (songs) {
+          const store = oldVersion ? request.transaction.objectStore("songs")
+            : database.createObjectStore("songs", { keyPath: "id", autoIncrement: true });
+          store.createIndex("contentHash", "contentHash", { unique: true });
+        } else {
           if (!oldVersion) database.createObjectStore("scores", { keyPath: "songId" });
           database.createObjectStore("history", { keyPath: "id", autoIncrement: true }).createIndex("songId", "songId");
         }
@@ -1328,6 +1375,7 @@ async function refreshLibrary() {
     renderLibrary();
     if (!byId("library-manager").hidden) renderLibraryManager();
     if (!byId("history").hidden) loadHistory();
+    if (!byId("multiplayer").hidden) renderRaceSongOptions();
     return true;
   } catch {
     libraryStatus("Saved songs couldn’t be loaded.", true);
@@ -1433,7 +1481,7 @@ function showEditorStage(stage) {
 }
 
 function openEditor(from, entry) {
-  if (busy) return;
+  if (busy || entry?.contentHash) return;
   const switching = entry && editingSong?.id !== entry.id;
   if (switching && editorDirty && !window.confirm("Discard your unsaved changes?")) return;
   if (switching) resetEditor();
@@ -1459,7 +1507,7 @@ function openEditor(from, entry) {
 }
 
 function saveSong(exportLrc) {
-  if (save.disabled) return;
+  if (save.disabled || editingSong?.contentHash) return;
   const title = songName.value.trim();
   const artist = artistName.value.trim() || "Unknown artist";
   const requested = editorLanguages.value.split(",").map((value) => value.trim()).filter(Boolean);
@@ -1514,7 +1562,7 @@ function saveSong(exportLrc) {
         if (entry) return store.add(entry);
         const request = store.get(songId);
         request.onsuccess = () => {
-          if (request.result) store.put({ ...request.result, title, artist, cover: coverFile, lyrics, lyricLanguages });
+          if (request.result && !request.result.contentHash) store.put({ ...request.result, title, artist, cover: coverFile, lyrics, lyricLanguages });
           else store.transaction.abort();
         };
         return request;
@@ -1534,6 +1582,7 @@ function saveSong(exportLrc) {
 }
 
 function leavePractice(page) {
+  leaveRace();
   clearTimeout(previewTimer);
   stop();
   session = undefined;
@@ -1726,7 +1775,8 @@ editorBack.addEventListener("click", () => {
 byId("editor-local").addEventListener("click", () => song.click());
 byId("editor-existing").addEventListener("click", () => {
   const list = byId("editor-saved-songs");
-  list.replaceChildren(...savedSongs.map((entry) => {
+  const editable = savedSongs.filter((entry) => !entry.contentHash);
+  list.replaceChildren(...editable.map((entry) => {
     const item = document.createElement("li");
     const button = document.createElement("button");
     button.type = "button";
@@ -1748,9 +1798,9 @@ byId("editor-existing").addEventListener("click", () => {
     item.append(button);
     return item;
   }));
-  if (!savedSongs.length) {
+  if (!editable.length) {
     const empty = document.createElement("li");
-    empty.textContent = "Your library has no songs yet.";
+    empty.textContent = "No editable songs. Songs imported from bundles are read only.";
     list.append(empty);
   }
   showEditorStage("saved");
@@ -1871,7 +1921,7 @@ document.addEventListener("keydown", (event) => {
   if (!session || complete || event.isComposing || event.defaultPrevented) return;
   if (event.key === "Escape") {
     event.preventDefault();
-    restartClip();
+    if (!session.race) restartClip();
     return;
   }
   if (recallMode() && typing.disabled) return;

@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/style.css">
   <script src="/jsmediatags.min.js" defer></script>
   <script src="/bundles.js" defer></script>
+  <script src="/multiplayer.js" defer></script>
   <script src="/app.js" defer></script>
   <script src="/memory.js" defer></script>
   <script src="/history.js" defer></script>
@@ -29,15 +30,74 @@
         <p>Play a song. Type the lyrics.</p>
         <nav class="menu-actions" aria-label="Main menu">
           <button type="button" class="menu-action menu-play" id="open-library"><span class="play-icon" aria-hidden="true"></span> Play a song</button>
+          <button type="button" class="menu-action" id="open-multiplayer"><span class="race-icon" aria-hidden="true"></span> Multiplayer</button>
           <button type="button" class="menu-action" id="menu-manager"><span class="library-icon" aria-hidden="true"></span> Library</button>
           <button type="button" class="menu-action" id="open-setup"><span class="plus-icon" aria-hidden="true"></span> Lyric Editor</button>
           <button type="button" class="menu-action" id="open-history"><span class="history-icon" aria-hidden="true"></span> History</button>
+          <button type="button" class="subtle menu-settings" id="open-settings">Settings</button>
         </nav>
       </div>
       <div class="menu-art" aria-hidden="true">
         <div class="menu-record"></div>
         <div class="menu-keys"><span>T</span><span>Y</span><span>P</span><span>E</span></div>
       </div>
+    </section>
+
+    <section class="setup" id="settings" aria-labelledby="settings-title" hidden>
+      <h1 id="settings-title" tabindex="-1">Settings</h1>
+      <form class="race-settings" id="player-settings">
+        <label for="player-name">Multiplayer username</label>
+        <input id="player-name" type="text" required maxlength="48" autocomplete="nickname" aria-describedby="player-name-help">
+        <p id="player-name-help">Other players see this name. Use up to 24 characters.</p>
+        <div class="race-actions">
+          <button class="primary" type="submit">Save username</button>
+          <button class="secondary" id="settings-back" type="button">Back</button>
+        </div>
+        <p id="settings-status" class="source-status" role="status"></p>
+      </form>
+    </section>
+
+    <section class="setup" id="multiplayer" aria-labelledby="race-title" hidden>
+      <h1 id="race-title" tabindex="-1">Multiplayer</h1>
+      <div class="race-profile"><p id="race-player-name"></p><button id="race-settings" class="subtle" type="button">Settings</button></div>
+      <div id="race-entry">
+        <form class="race-form" id="race-join">
+          <h2>Join a room</h2>
+          <div class="race-form-row">
+            <label for="race-code">Room code</label>
+            <input id="race-code" type="text" maxlength="6" required spellcheck="false" autocapitalize="characters" autocomplete="off">
+            <button type="submit" class="primary">Join room</button>
+          </div>
+        </form>
+        <form class="race-form" id="race-host">
+          <h2>Host a race</h2>
+          <div class="race-form-row">
+            <label for="race-song">Song</label>
+            <select id="race-song" required aria-describedby="race-song-help"></select>
+            <label for="race-difficulty">Difficulty</label>
+            <select id="race-difficulty">
+              <option value="easy">Easy</option>
+              <option value="normal" selected>Normal</option>
+              <option value="hard">Hard</option>
+            </select>
+            <button type="submit" class="secondary" id="create-race">Create room</button>
+          </div>
+          <p id="race-song-help">Everyone needs the same audio and timed lyrics in their library.</p>
+        </form>
+        <button id="race-import" type="button" class="secondary" hidden>Open Library to import a bundle</button>
+      </div>
+      <div id="race-lobby" class="race-lobby" hidden>
+        <div class="race-lobby-header">
+          <div><h2 id="race-track" dir="auto" tabindex="-1"></h2><p id="race-track-details"></p></div>
+          <button class="secondary race-copy" id="copy-race-code" type="button" aria-label="Copy room code"><small>Room code</small><strong id="lobby-code"></strong></button>
+        </div>
+        <ul class="race-roster" id="race-roster" aria-label="Players ready"></ul>
+        <div class="race-actions">
+          <button class="primary" id="race-start" type="button" hidden>Start race</button>
+          <button class="secondary" id="race-leave" type="button">Leave room</button>
+        </div>
+      </div>
+      <p class="source-status" id="race-status" role="status"></p>
     </section>
 
     <section class="setup" id="song-library" aria-labelledby="library-title" hidden>
@@ -326,6 +386,12 @@
         <div><span id="best-label">Best · Normal</span><strong id="best">—</strong></div>
         <p id="reward" class="reward" role="status" aria-atomic="true"></p>
       </div>
+
+      <section id="race-standings" class="race-standings" aria-labelledby="race-standings-title" hidden>
+        <header><h2 id="race-standings-title" tabindex="-1">Race standings</h2><p id="race-connection" role="status"></p></header>
+        <ol id="race-positions"></ol>
+        <p id="race-finish" role="status" hidden></p>
+      </section>
 
       <div class="practice">
         <div class="cue" id="cue">

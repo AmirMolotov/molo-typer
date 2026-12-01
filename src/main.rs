@@ -1,6 +1,8 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod bundle;
 mod lrc;
+mod race;
 mod song_catalog;
 
 use rune::{Context, Source, Sources, Vm};
@@ -109,6 +111,10 @@ fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
             include_bytes!("../ui/song-details.js"),
             "text/javascript; charset=utf-8",
         ),
+        "/multiplayer.js" => (
+            include_bytes!("../ui/multiplayer.js"),
+            "text/javascript; charset=utf-8",
+        ),
         "/bundles.js" => (
             include_bytes!("../ui/bundles.js"),
             "text/javascript; charset=utf-8",
@@ -139,6 +145,26 @@ fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
         .unwrap()
 }
 
+fn local_api(path: &str, body: &[u8]) -> Response<Cow<'static, [u8]>> {
+    let (status, data) = match path {
+        "/api/bundle/encode" => bundle::encode(body).map(|data| (200, data)),
+        "/api/bundle/decode" => bundle::decode(body).map(|data| (200, data)),
+        "/api/bundle/song-hash" => bundle::identify(body).map(|hash| (200, hash.into_bytes())),
+        "/api/race" => race::relay(body),
+        _ => Err("Invalid app request."),
+    }
+    .unwrap_or_else(|error| {
+        let status = if path == "/api/race" { 503 } else { 400 };
+        (status, error.as_bytes().to_vec())
+    });
+    Response::builder()
+        .status(status)
+        .header("Content-Type", "application/octet-stream")
+        .header("Cache-Control", "no-store")
+        .body(Cow::Owned(data))
+        .unwrap()
+}
+
 fn run() -> Result<(), Box<dyn Error>> {
     let rules = RefCell::new(rules()?);
     let event_loop = EventLoopBuilder::<Value>::with_user_event().build();
@@ -161,7 +187,16 @@ fn run() -> Result<(), Box<dyn Error>> {
         .map(|directory| directory.join("Molo Typer").join("WebView2"));
     let mut web_context = WebContext::new(profile);
     let webview = WebViewBuilder::new_with_web_context(&mut web_context)
-        .with_custom_protocol("molo".into(), |_, request| asset(request.uri().path()))
+        .with_asynchronous_custom_protocol("molo".into(), |_, request, responder| {
+            let path = request.uri().path();
+            if request.method() == "POST" && path.starts_with("/api/") {
+                thread::spawn(move || {
+                    responder.respond(local_api(request.uri().path(), request.body()));
+                });
+            } else {
+                responder.respond(asset(path));
+            }
+        })
         .with_url("molo://localhost/")
         .with_navigation_handler(|url| {
             matches!(

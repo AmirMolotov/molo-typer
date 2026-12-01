@@ -1,0 +1,119 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: molo-typer-race
+  namespace: molo
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: molo-typer-race
+  template:
+    metadata:
+      labels:
+        app: molo-typer-race
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: fetch-release
+          image: alpine:3.22
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              wget -q -T 40 -O /app/server "$RELEASE_BINARY"
+              echo "$RELEASE_SHA256  /app/server" | sha256sum -c
+              chmod 0555 /app/server
+          env:
+            - name: RELEASE_BINARY
+              value: https://github.com/AmirMolotov/molo-typer/releases/download/v0.1.19/molo-typer-race-server-linux-x64
+            - name: RELEASE_SHA256
+              value: "b67b8a6db4d46ecf0312ccd9696e473d038d9c4f0139d90cf09e5943aa463d8b"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: binary
+              mountPath: /app
+      containers:
+        - name: race
+          image: alpine:3.22
+          command: ["/app/server"]
+          ports:
+            - containerPort: 8080
+              name: http
+          readinessProbe:
+            httpGet:
+              path: /molo-typer/v1/health
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /molo-typer/v1/health
+              port: http
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 25m
+              memory: 16Mi
+            limits:
+              cpu: 500m
+              memory: 96Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: binary
+              mountPath: /app
+              readOnly: true
+      volumes:
+        - name: binary
+          emptyDir:
+            sizeLimit: 12Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: molo-typer-race
+  namespace: molo
+spec:
+  selector:
+    app: molo-typer-race
+  ports:
+    - port: 8080
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: molo-typer-race
+  namespace: molo
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls.certresolver: cloudflare
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [scheduler.momentummania.com]
+  rules:
+    - host: scheduler.momentummania.com
+      http:
+        paths:
+          - path: /molo-typer
+            pathType: Prefix
+            backend:
+              service:
+                name: molo-typer-race
+                port:
+                  number: 8080

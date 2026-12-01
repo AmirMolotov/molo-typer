@@ -22,3 +22,7 @@ Mode: Operate. The setup view opens saved songs or pairs a new MP3 with its LRC.
 **Form** Code-led as requested. The large dim-to-bright typing cue and native window come directly from the user's direction.
 
 **Finish** unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+
+## Multiplayer extension
+
+The lobby uses the existing setup column, field labels, and actions. Joining takes a room code and shows the song, difficulty, and who is ready. Hosting uses a saved song and the current difficulty. During a race, a compact ruled standings strip beneath the player shows each name, completed lyric count, and score. Lilac identifies the local player. Progress bars move briefly as completed lines arrive and change instantly with reduced motion. The lyric remains the largest element, and typing feedback uses the existing practice view.
