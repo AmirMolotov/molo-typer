@@ -149,7 +149,10 @@ function showPage(page) {
   for (const id of ["menu", "song-library", "library-manager", "setup", "listen", "history", "multiplayer", "settings", "session"]) byId(id).hidden = id !== page;
   byId("topbar").hidden = page === "menu";
   if (page === "library-manager") renderLibraryManager();
-  if (page === "multiplayer") renderRaceSongOptions();
+  if (page === "multiplayer") {
+    renderRaceSongOptions();
+    refreshPublicRooms();
+  } else clearTimeout(publicRoomsTimer);
   window.scrollTo(0, 0);
   if (page !== "session") byId(page).querySelector("h1").focus();
 }

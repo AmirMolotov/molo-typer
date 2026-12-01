@@ -3,6 +3,10 @@
 let race;
 let raceRevision = 0;
 let racePending = false;
+let raceNeedsBundle = false;
+let publicRoomsTimer;
+let publicRoomsPending = false;
+const localRaceHashes = new WeakMap();
 let settingsReturn = "menu";
 let raceName = localStorage.getItem("molo-typer-username") ?? "";
 
@@ -22,16 +26,19 @@ function showRaceSettings(from) {
 function renderRaceSongOptions() {
   const picker = byId("race-song");
   const selection = picker.value;
-  const options = savedSongs.map(({ id, title, artist }) => new Option(`${title} — ${artist}`, id));
-  picker.replaceChildren(...(options.length ? options : [new Option("No saved songs", "")]));
+  const options = savedSongs.filter(songIsReadOnly).map(({ id, title, artist }) => new Option(`${title} — ${artist}`, id));
+  picker.replaceChildren(...(options.length ? options : [new Option("No bundled songs", "")]));
   if (options.some(({ value }) => value === selection)) picker.value = selection;
   byId("race-player-name").textContent = raceName ? `Playing as ${raceName}` : "Set a username to play online.";
   byId("race-song-help").textContent = options.length
-    ? "Everyone needs the same audio and timed lyrics in their library."
-    : "Add a song or import a bundle in Library.";
+    ? "Everyone needs the same song in their library."
+    : "Import a bundle or export songs from Library to host.";
   picker.disabled = !options.length;
+  byId("race-import").hidden = Boolean(options.length) && !raceNeedsBundle;
+  byId("race-import").disabled = racePending;
   byId("create-race").disabled = racePending || !options.length;
   byId("race-join").querySelector("button").disabled = racePending;
+  for (const join of byId("public-rooms").querySelectorAll("button")) join.disabled = racePending;
 }
 
 async function raceCommand(command, fields, token) {
@@ -54,9 +61,66 @@ async function raceCommand(command, fields, token) {
   return { ...reply, delay: (performance.now() - sent) / 2 };
 }
 
+function renderPublicRooms(rooms, message) {
+  const list = byId("public-rooms");
+  const status = byId("public-rooms-status");
+  status.hidden = Boolean(rooms.length);
+  status.textContent = message;
+  const remaining = new Map(Array.from(list.children, (row) => [row.dataset.code, row]));
+  for (const [index, room] of rooms.entries()) {
+    let row = remaining.get(room.code);
+    if (!row) {
+      row = document.createElement("li");
+      row.dataset.code = room.code;
+      row.innerHTML = '<div><strong dir="auto"></strong><small dir="auto"></small></div><button type="button" class="secondary">Join</button>';
+      row.lastElementChild.addEventListener("click", () => openRace("join", room.code));
+    }
+    remaining.delete(room.code);
+    const [title, detail] = row.firstElementChild.children;
+    title.textContent = room.title;
+    detail.textContent = `${room.artist} · Standard · ${difficulties[room.difficulty].label} · ${room.host} · ${room.player_count}/${room.capacity}`;
+    const join = row.lastElementChild;
+    join.setAttribute("aria-label", `Join ${room.title}, hosted by ${room.host}`);
+    join.disabled = racePending;
+    if (list.children[index] !== row) list.insertBefore(row, list.children[index] ?? null);
+  }
+  for (const row of remaining.values()) {
+    if (row.contains(document.activeElement)) byId("public-rooms-title").focus();
+    row.remove();
+  }
+}
+
+async function refreshPublicRooms() {
+  clearTimeout(publicRoomsTimer);
+  const visible = () => !race && !byId("multiplayer").hidden && !byId("race-entry").hidden;
+  if (!visible() || publicRoomsPending) return;
+  publicRoomsPending = true;
+  try {
+    const { public_rooms: rooms } = await raceCommand("list_public");
+    if (visible()) renderPublicRooms(rooms, "No public rooms are open.");
+  } catch {
+    if (visible()) renderPublicRooms([], "Couldn’t load public rooms. Retrying…");
+  } finally {
+    publicRoomsPending = false;
+    if (visible()) publicRoomsTimer = setTimeout(refreshPublicRooms, 3500);
+  }
+}
+
+function raceSongHash(song) {
+  if (song.raceHash) return song.raceHash;
+  if (!localRaceHashes.has(song)) {
+    localRaceHashes.set(song, identifySong(song).catch((error) => {
+      localRaceHashes.delete(song);
+      throw error;
+    }));
+  }
+  return localRaceHashes.get(song);
+}
+
 function showRaceRoom(snapshot, delay) {
   const active = race;
   active.snapshot = snapshot;
+  clearTimeout(publicRoomsTimer);
   byId("race-entry").hidden = byId("race-settings").hidden = true;
   byId("race-lobby").hidden = false;
   const host = snapshot.host_id === active.id;
@@ -65,7 +129,7 @@ function showRaceRoom(snapshot, delay) {
   start.hidden = !host;
   start.disabled = active.starting || countdown !== null || snapshot.players.length < 2;
   byId("race-track").textContent = snapshot.track.title;
-  byId("race-track-details").textContent = `${snapshot.track.artist} · ${difficulties[snapshot.track.difficulty].label}`;
+  byId("race-track-details").textContent = `${snapshot.track.artist} · Standard · ${difficulties[snapshot.track.difficulty].label} · ${snapshot.public ? "Public" : "Code only"}`;
   byId("lobby-code").textContent = snapshot.code;
 
   const roster = byId("race-roster");
@@ -84,7 +148,8 @@ function showRaceRoom(snapshot, delay) {
     }));
   }
   if (countdown === null && active.deadline === undefined) {
-    raceStatus(snapshot.players.length < 2 ? "Share the room code to invite a player."
+    const waiting = snapshot.public ? "Waiting for someone to join this public room." : "Share the room code to invite a player.";
+    raceStatus(snapshot.players.length < 2 ? waiting
       : host ? "Everyone is ready. Start when you’re ready." : "Waiting for the host to start.");
   } else if (countdown !== null && active.deadline === undefined) {
     active.deadline = performance.now() + countdown - delay;
@@ -197,12 +262,13 @@ function leaveRace(notify = true) {
     if (notify) raceCommand("leave", { code: previous.snapshot.code }, previous.token).catch(() => {});
   }
   byId("race-entry").hidden = byId("race-settings").hidden = false;
-  byId("race-lobby").hidden = byId("race-import").hidden = true;
+  byId("race-lobby").hidden = true;
+  raceNeedsBundle = false;
   byId("race-finish").textContent = "";
   raceStatus("");
 }
 
-async function openRace(command) {
+async function openRace(command, listedCode) {
   if (racePending || race) return;
   if (!raceName) {
     showRaceSettings("multiplayer");
@@ -210,27 +276,31 @@ async function openRace(command) {
   }
   const revision = ++raceRevision;
   racePending = true;
+  raceNeedsBundle = false;
   renderRaceSongOptions();
-  byId("race-import").hidden = true;
   context.resume().catch(() => {});
   try {
     let prepared;
     let reply;
     if (command === "host") {
       const entry = savedSongs.find(({ id }) => String(id) === byId("race-song").value);
-      if (!entry) throw new Error("Choose a song from your library.");
+      if (!songIsReadOnly(entry)) throw new Error("Choose a bundled song from your library.");
       const difficulty = byId("race-difficulty").value;
+      const isPublic = byId("race-access").querySelector(":checked").value === "public";
       raceStatus("Preparing song…");
       const [track, hash] = await Promise.all([
         prepareSession(entry, difficulty, "standard"),
-        entry.raceHash ?? identifySong(entry)
+        raceSongHash(entry)
       ]);
       if (revision !== raceRevision) return;
       prepared = track;
       const { title, artist } = entry;
-      reply = await raceCommand("host", { name: raceName, track: { hash, title, artist, difficulty, clips: track.chunks.length } });
+      reply = await raceCommand("host", {
+        name: raceName, bundled: true, public: isPublic,
+        track: { hash, title, artist, difficulty, clips: track.chunks.length }
+      });
     } else {
-      const code = byId("race-code").value.trim().toUpperCase();
+      const code = listedCode ?? byId("race-code").value.trim().toUpperCase();
       if (!/^[A-HJ-NP-Z2-9]{6}$/.test(code)) throw new Error("Enter the six-character room code.");
       raceStatus("Finding room…");
       const { room } = await raceCommand("inspect", { code });
@@ -239,16 +309,20 @@ async function openRace(command) {
       let entry = savedSongs.find(({ raceHash }) => raceHash === hash);
       if (!entry) {
         raceStatus(`Looking for “${title}” in your library…`);
-        for (const song of savedSongs.filter((song) => !song.raceHash && song.title === title && song.artist === artist)) {
-          if (await identifySong(song) === hash) {
+        const candidates = savedSongs.filter((song) => !song.raceHash);
+        const matchesName = (song) => Number(song.title === title && song.artist === artist);
+        candidates.sort((a, b) => matchesName(b) - matchesName(a));
+        for (const song of candidates) {
+          const candidateHash = await raceSongHash(song).catch(() => undefined);
+          if (revision !== raceRevision) return;
+          if (candidateHash === hash) {
             entry = song;
             break;
           }
-          if (revision !== raceRevision) return;
         }
       }
       if (!entry) {
-        byId("race-import").hidden = false;
+        raceNeedsBundle = true;
         throw new Error(`The room is playing “${title}” by ${artist}. Import the host’s bundle to join.`);
       }
       raceStatus("Preparing song…");
@@ -305,7 +379,17 @@ document.addEventListener("DOMContentLoaded", () => {
   byId("race-import").addEventListener("click", () => openManager("multiplayer"));
   byId("race-host").addEventListener("submit", (event) => { event.preventDefault(); openRace("host"); });
   byId("race-join").addEventListener("submit", (event) => { event.preventDefault(); openRace("join"); });
-  byId("race-leave").addEventListener("click", () => { leaveRace(); byId("race-code").focus(); });
+  byId("race-access").addEventListener("change", (event) => {
+    byId("race-access-help").textContent = event.target.value === "public"
+      ? "Listed in Multiplayer. Anyone with this song can join."
+      : "Only players with the room code can join.";
+  });
+  byId("race-leave").addEventListener("click", () => {
+    leaveRace();
+    renderRaceSongOptions();
+    refreshPublicRooms();
+    byId("race-code").focus();
+  });
   byId("copy-race-code").addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(race.snapshot.code);

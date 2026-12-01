@@ -780,7 +780,7 @@ kbd { border: 1px solid #554961; border-radius: 4px; padding: 1px 4px 2px; font:
 .race-form h2, .race-lobby h2 { margin: 0 0 10px; font-size: 1.08rem; overflow-wrap: anywhere; }
 .race-form p { margin-top: 8px; }
 .race-form label, .race-settings label { font-size: .82rem; font-weight: 600; }
-.race-form :is(input, select), .race-settings input {
+.race-form :is(input[type="text"], select), .race-settings input {
   min-height: 42px;
   min-width: 0;
   max-width: 100%;
@@ -791,15 +791,29 @@ kbd { border: 1px solid #554961; border-radius: 4px; padding: 1px 4px 2px; font:
   color: var(--ink);
   font: inherit;
 }
-.race-form :is(input, select):focus-visible, .race-settings input:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.race-form :is(input[type="text"], select):focus-visible, .race-settings input:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .race-form #race-code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
-#race-song { flex: 1 1 13ch; }
-#race-difficulty { flex: 0 0 auto; }
+#race-host .race-form-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; }
+@media (max-width: 700px) {
+  #race-host .race-form-row { grid-template-columns: auto minmax(0, 1fr); }
+  #race-difficulty { justify-self: start; }
+}
+.race-host-access { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-top: 16px; }
+.race-host-access .difficulty { flex: 1 1 220px; margin: 0; }
+.public-rooms { max-height: 15rem; overflow: auto; margin: 0; padding: 0; list-style: none; }
+.public-rooms li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 4px; }
+.public-rooms li + li { border-top: 1px solid var(--line); }
+.public-rooms li > div { min-width: 0; }
+.public-rooms strong, .public-rooms small { display: block; overflow-wrap: anywhere; }
+.public-rooms strong { font-size: .9rem; }
+.public-rooms small { margin-top: 3px; color: var(--muted); font-size: .82rem; }
+.public-rooms button { flex: none; }
+
 #player-name { width: min(100%, 28ch); }
 .race-lobby-header { justify-content: space-between; align-items: start; }
 .race-lobby-header > div { flex: 1 1 180px; }
 .race-lobby-header h2 { margin-bottom: 4px; }
-:is(#race-track, #race-standings-title):focus {
+:is(#race-track, #race-standings-title, #public-rooms-title):focus {
   outline: 2px solid var(--accent);
   outline-offset: 4px;
   border-radius: 2px;

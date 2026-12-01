@@ -42,7 +42,7 @@ pub fn relay(input: &[u8]) -> Result<(u16, Vec<u8>), &'static str> {
         .send_json(command)
         .map_err(|_| UNAVAILABLE)?;
     let status = response.status().as_u16();
-    let body = response.body_mut().with_config().limit(32 * 1024);
+    let body = response.body_mut().with_config().limit(1024 * 1024);
     if status >= 500 {
         return Err(UNAVAILABLE);
     }

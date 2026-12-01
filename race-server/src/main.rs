@@ -62,7 +62,12 @@ enum Command {
     Host {
         name: String,
         track: Track,
+        #[serde(default)]
+        bundled: bool,
+        #[serde(default)]
+        public: bool,
     },
+    ListPublic,
     Inspect {
         code: String,
     },
@@ -108,6 +113,7 @@ struct Member {
 
 struct Room {
     track: Track,
+    public: bool,
     created: Instant,
     start_at: Option<Instant>,
     host: String,
@@ -118,10 +124,22 @@ struct Room {
 #[derive(Serialize)]
 struct Snapshot {
     code: String,
+    public: bool,
     track: Track,
     players: Vec<Player>,
     host_id: u32,
     starts_in_ms: Option<i64>,
+}
+
+#[derive(Serialize)]
+struct PublicRoom {
+    code: String,
+    title: String,
+    artist: String,
+    difficulty: Difficulty,
+    host: String,
+    player_count: usize,
+    capacity: usize,
 }
 
 #[derive(Serialize)]
@@ -132,6 +150,8 @@ struct Reply {
     player_id: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     room: Option<Snapshot>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    public_rooms: Option<Vec<PublicRoom>>,
 }
 
 fn millis(duration: Duration) -> u64 {
@@ -205,6 +225,7 @@ impl Room {
         });
         Snapshot {
             code,
+            public: self.public,
             track: self.track.clone(),
             players,
             host_id: 1,
@@ -313,10 +334,46 @@ fn handle(
         token: None,
         player_id: None,
         room: None,
+        public_rooms: None,
     };
     let code = match command {
-        Command::Host { name, track } => {
+        Command::ListPublic => {
+            let mut joinable: Vec<_> = rooms
+                .iter()
+                .filter(|(_, room)| {
+                    room.public && room.start_at.is_none() && room.members.len() < MAX_PLAYERS
+                })
+                .collect();
+            joinable.sort_by(|(_, a), (_, b)| b.created.cmp(&a.created));
+            reply.public_rooms = Some(
+                joinable
+                    .into_iter()
+                    .map(|(code, room)| PublicRoom {
+                        code: code.clone(),
+                        title: room.track.title.clone(),
+                        artist: room.track.artist.clone(),
+                        difficulty: room.track.difficulty,
+                        host: room.members[&room.host].player.name.clone(),
+                        player_count: room.members.len(),
+                        capacity: MAX_PLAYERS,
+                    })
+                    .collect(),
+            );
+            return Ok(reply);
+        }
+        Command::Host {
+            name,
+            track,
+            bundled,
+            public,
+        } => {
             validate(&track)?;
+            if !bundled {
+                return Err((
+                    StatusCode::BAD_REQUEST,
+                    "Update Molo Typer and choose a bundled song to host a race.",
+                ));
+            }
             if rooms.len() >= MAX_ROOMS {
                 return Err((
                     StatusCode::SERVICE_UNAVAILABLE,
@@ -337,6 +394,7 @@ fn handle(
             };
             let mut room = Room {
                 track,
+                public,
                 created: now,
                 start_at: None,
                 host: String::new(),
@@ -469,6 +527,8 @@ mod tests {
             Command::Host {
                 name: "Host".into(),
                 track: track.clone(),
+                bundled: true,
+                public: false,
             },
             now,
         )
@@ -529,5 +589,91 @@ mod tests {
         assert!(rooms.contains_key(&code));
         prune(&mut rooms, after + IDLE_TIMEOUT);
         assert!(rooms.is_empty());
+    }
+
+    #[test]
+    fn public_directory_hides_private_full_started_and_expired_rooms() {
+        let now = Instant::now();
+        let mut rooms = HashMap::new();
+        let track = Track {
+            hash: "a".repeat(64),
+            title: "Test".into(),
+            artist: "Artist".into(),
+            difficulty: Difficulty::Hard,
+            clips: 2,
+            version: "0.1.19".into(),
+        };
+        let host = |name: &str, bundled, public| Command::Host {
+            name: name.into(),
+            track: track.clone(),
+            bundled,
+            public,
+        };
+        let join = |code: &str, name: String| Command::Join {
+            code: code.into(),
+            name,
+            hash: track.hash.clone(),
+            clips: track.clips,
+            version: track.version.clone(),
+        };
+        assert!(handle(&mut rooms, host("Loose", false, true), now).is_err());
+        let private = handle(&mut rooms, host("Private", true, false), now)
+            .unwrap()
+            .room
+            .unwrap();
+        let public = handle(&mut rooms, host("Public", true, true), now).unwrap();
+        let listed = public.room.unwrap();
+        let listing = handle(&mut rooms, Command::ListPublic, now)
+            .unwrap()
+            .public_rooms
+            .unwrap();
+        assert_eq!(listing.len(), 1);
+        assert_eq!(listing[0].code, listed.code);
+        assert_eq!(listing[0].player_count, 1);
+        assert!(handle(&mut rooms, join(&private.code, "Invitee".into()), now).is_ok());
+
+        for guest in 1..MAX_PLAYERS {
+            handle(
+                &mut rooms,
+                join(&listed.code, format!("Guest {guest}")),
+                now,
+            )
+            .unwrap();
+        }
+        let empty = |rooms: &mut HashMap<String, Room>, at| {
+            assert!(
+                handle(rooms, Command::ListPublic, at)
+                    .unwrap()
+                    .public_rooms
+                    .unwrap()
+                    .is_empty()
+            );
+        };
+        empty(&mut rooms, now);
+        handle(
+            &mut rooms,
+            Command::Start {
+                code: listed.code,
+                token: public.token.unwrap(),
+            },
+            now,
+        )
+        .unwrap();
+        empty(&mut rooms, now);
+        let starting = handle(&mut rooms, host("Starting", true, true), now).unwrap();
+        let code = starting.room.unwrap().code;
+        handle(&mut rooms, join(&code, "Ready".into()), now).unwrap();
+        handle(
+            &mut rooms,
+            Command::Start {
+                code,
+                token: starting.token.unwrap(),
+            },
+            now,
+        )
+        .unwrap();
+        empty(&mut rooms, now);
+        handle(&mut rooms, host("Expires", true, true), now).unwrap();
+        empty(&mut rooms, now + IDLE_TIMEOUT);
     }
 }

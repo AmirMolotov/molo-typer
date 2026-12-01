@@ -61,8 +61,13 @@
       <h1 id="race-title" tabindex="-1">Multiplayer</h1>
       <div class="race-profile"><p id="race-player-name"></p><button id="race-settings" class="subtle" type="button">Settings</button></div>
       <div id="race-entry">
+        <section class="race-form" aria-labelledby="public-rooms-title">
+          <h2 id="public-rooms-title" tabindex="-1">Public rooms</h2>
+          <p id="public-rooms-status">Looking for public rooms…</p>
+          <ul id="public-rooms" class="public-rooms"></ul>
+        </section>
         <form class="race-form" id="race-join">
-          <h2>Join a room</h2>
+          <h2>Join with a code</h2>
           <div class="race-form-row">
             <label for="race-code">Room code</label>
             <input id="race-code" type="text" maxlength="6" required spellcheck="false" autocapitalize="characters" autocomplete="off">
@@ -72,7 +77,7 @@
         <form class="race-form" id="race-host">
           <h2>Host a race</h2>
           <div class="race-form-row">
-            <label for="race-song">Song</label>
+            <label for="race-song">Bundled song</label>
             <select id="race-song" required aria-describedby="race-song-help"></select>
             <label for="race-difficulty">Difficulty</label>
             <select id="race-difficulty">
@@ -80,11 +85,21 @@
               <option value="normal" selected>Normal</option>
               <option value="hard">Hard</option>
             </select>
+          </div>
+          <p id="race-song-help">Everyone needs the same song in their library.</p>
+          <div class="race-host-access">
+            <fieldset class="difficulty" id="race-access" aria-describedby="race-access-help">
+              <legend>Room access</legend>
+              <div class="difficulty-options">
+                <label><input type="radio" name="race-access" value="code" checked><span>Code only</span></label>
+                <label><input type="radio" name="race-access" value="public"><span>Public</span></label>
+              </div>
+              <p id="race-access-help">Only players with the room code can join.</p>
+            </fieldset>
             <button type="submit" class="secondary" id="create-race">Create room</button>
           </div>
-          <p id="race-song-help">Everyone needs the same audio and timed lyrics in their library.</p>
         </form>
-        <button id="race-import" type="button" class="secondary" hidden>Open Library to import a bundle</button>
+        <button id="race-import" type="button" class="secondary" hidden>Open Library</button>
       </div>
       <div id="race-lobby" class="race-lobby" hidden>
         <div class="race-lobby-header">
