@@ -20,6 +20,7 @@ const MAX_ROOMS: usize = 256;
 const MAX_PLAYERS: usize = 8;
 const MAX_CLIPS: u32 = 4096;
 const MAX_POINTS_PER_CLIP: u32 = 200;
+const MAX_FINISH_REPORT_DELAY_MS: u64 = 2_000;
 
 type Rooms = Arc<Mutex<HashMap<String, Room>>>;
 type ApiError = (StatusCode, &'static str);
@@ -56,6 +57,14 @@ enum Difficulty {
     Hard,
 }
 
+#[derive(Clone, Copy, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Ranking {
+    #[default]
+    Points,
+    Time,
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
 enum Command {
@@ -66,6 +75,8 @@ enum Command {
         bundled: bool,
         #[serde(default)]
         public: bool,
+        #[serde(default)]
+        ranking: Ranking,
     },
     ListPublic,
     Inspect {
@@ -77,6 +88,8 @@ enum Command {
         hash: String,
         clips: u32,
         version: String,
+        #[serde(default)]
+        ranking: Ranking,
     },
     Start {
         code: String,
@@ -88,6 +101,7 @@ enum Command {
         completed: u32,
         position: u16,
         score: u32,
+        finished_ms: Option<u64>,
     },
     Leave {
         code: String,
@@ -114,6 +128,7 @@ struct Member {
 struct Room {
     track: Track,
     public: bool,
+    ranking: Ranking,
     created: Instant,
     start_at: Option<Instant>,
     host: String,
@@ -125,6 +140,7 @@ struct Room {
 struct Snapshot {
     code: String,
     public: bool,
+    ranking: Ranking,
     track: Track,
     players: Vec<Player>,
     host_id: u32,
@@ -134,6 +150,7 @@ struct Snapshot {
 #[derive(Serialize)]
 struct PublicRoom {
     code: String,
+    ranking: Ranking,
     title: String,
     artist: String,
     difficulty: Difficulty,
@@ -215,17 +232,32 @@ impl Room {
             .map(|member| member.player.clone())
             .collect();
         players.sort_by(|first, second| {
-            second
-                .completed
-                .cmp(&first.completed)
-                .then_with(|| second.score.cmp(&first.score))
-                .then_with(|| first.finished_ms.cmp(&second.finished_ms))
-                .then_with(|| second.position.cmp(&first.position))
+            let withdrew = |player: &Player| !player.connected && player.finished_ms.is_none();
+            let finish = |player: &Player| player.finished_ms.unwrap_or(u64::MAX);
+            let progress = || {
+                second
+                    .completed
+                    .cmp(&first.completed)
+                    .then_with(|| second.position.cmp(&first.position))
+            };
+            let score = || second.score.cmp(&first.score);
+            withdrew(first)
+                .cmp(&withdrew(second))
+                .then_with(|| match self.ranking {
+                    Ranking::Points => score()
+                        .then_with(progress)
+                        .then_with(|| finish(first).cmp(&finish(second))),
+                    Ranking::Time => finish(first)
+                        .cmp(&finish(second))
+                        .then_with(progress)
+                        .then_with(score),
+                })
                 .then_with(|| first.id.cmp(&second.id))
         });
         Snapshot {
             code,
             public: self.public,
+            ranking: self.ranking,
             track: self.track.clone(),
             players,
             host_id: 1,
@@ -245,6 +277,7 @@ impl Room {
         completed: u32,
         position: u16,
         score: u32,
+        finished_ms: Option<u64>,
         now: Instant,
     ) -> Result<u32, ApiError> {
         let member = self
@@ -271,7 +304,15 @@ impl Room {
                 };
                 player.score = score;
                 if completed == self.track.clips {
-                    player.finished_ms = Some(millis(now - start));
+                    let received = millis(now - start);
+                    player.finished_ms = Some(
+                        finished_ms
+                            .filter(|&time| {
+                                (received.saturating_sub(MAX_FINISH_REPORT_DELAY_MS)..=received)
+                                    .contains(&time)
+                            })
+                            .unwrap_or(received),
+                    );
                 }
             }
         }
@@ -350,6 +391,7 @@ fn handle(
                     .into_iter()
                     .map(|(code, room)| PublicRoom {
                         code: code.clone(),
+                        ranking: room.ranking,
                         title: room.track.title.clone(),
                         artist: room.track.artist.clone(),
                         difficulty: room.track.difficulty,
@@ -366,6 +408,7 @@ fn handle(
             track,
             bundled,
             public,
+            ranking,
         } => {
             validate(&track)?;
             if !bundled {
@@ -395,6 +438,7 @@ fn handle(
             let mut room = Room {
                 track,
                 public,
+                ranking,
                 created: now,
                 start_at: None,
                 host: String::new(),
@@ -420,6 +464,7 @@ fn handle(
             hash,
             clips,
             version,
+            ranking,
         } => {
             let room = rooms.get_mut(&code).ok_or(MISSING)?;
             if room.start_at.is_some() {
@@ -435,6 +480,12 @@ fn handle(
                 return Err((
                     StatusCode::CONFLICT,
                     "Use the same Molo Typer version as the host.",
+                ));
+            }
+            if room.ranking != ranking {
+                return Err((
+                    StatusCode::CONFLICT,
+                    "Update Molo Typer to join this finish-time race.",
                 ));
             }
             let (token, id) = room.add(name, now)?;
@@ -461,9 +512,11 @@ fn handle(
             completed,
             position,
             score,
+            finished_ms,
         } => {
             let room = rooms.get_mut(&code).ok_or(MISSING)?;
-            reply.player_id = Some(room.update(&token, completed, position, score, now)?);
+            reply.player_id =
+                Some(room.update(&token, completed, position, score, finished_ms, now)?);
             code
         }
         Command::Leave { code, token } => {
@@ -529,6 +582,7 @@ mod tests {
                 track: track.clone(),
                 bundled: true,
                 public: false,
+                ranking: Ranking::Points,
             },
             now,
         )
@@ -545,6 +599,7 @@ mod tests {
             hash,
             clips: track.clips,
             version: track.version.clone(),
+            ranking: Ranking::Points,
         };
         assert!(handle(&mut rooms, start(host_token.clone()), now).is_err());
         assert!(handle(&mut rooms, join("b".repeat(64)), now).is_err());
@@ -563,6 +618,7 @@ mod tests {
             completed,
             position: 10,
             score,
+            finished_ms: None,
         };
         let early = handle(&mut rooms, update(1, 150), now)
             .unwrap()
@@ -608,6 +664,7 @@ mod tests {
             track: track.clone(),
             bundled,
             public,
+            ranking: Ranking::Points,
         };
         let join = |code: &str, name: String| Command::Join {
             code: code.into(),
@@ -615,6 +672,7 @@ mod tests {
             hash: track.hash.clone(),
             clips: track.clips,
             version: track.version.clone(),
+            ranking: Ranking::Points,
         };
         assert!(handle(&mut rooms, host("Loose", false, true), now).is_err());
         let private = handle(&mut rooms, host("Private", true, false), now)
@@ -675,5 +733,94 @@ mod tests {
         empty(&mut rooms, now);
         handle(&mut rooms, host("Expires", true, true), now).unwrap();
         empty(&mut rooms, now + IDLE_TIMEOUT);
+    }
+
+    #[test]
+    fn ranking_uses_the_host_rule_and_keeps_unfinished_players_behind_finishers_in_time_rooms() {
+        let now = Instant::now();
+        let mut rooms = HashMap::new();
+        let track = Track {
+            hash: "a".repeat(64),
+            title: "Test".into(),
+            artist: "Artist".into(),
+            difficulty: Difficulty::Normal,
+            clips: 2,
+            version: "0.1.19".into(),
+        };
+        let host = handle(
+            &mut rooms,
+            Command::Host {
+                name: "Scorer".into(),
+                track: track.clone(),
+                bundled: true,
+                public: true,
+                ranking: Ranking::Time,
+            },
+            now,
+        )
+        .unwrap();
+        let code = host.room.unwrap().code;
+        let join = |name: &str, ranking| Command::Join {
+            code: code.clone(),
+            name: name.into(),
+            hash: track.hash.clone(),
+            clips: track.clips,
+            version: track.version.clone(),
+            ranking,
+        };
+        assert!(handle(&mut rooms, join("Older client", Ranking::Points), now).is_err());
+        let faster = handle(&mut rooms, join("Faster", Ranking::Time), now)
+            .unwrap()
+            .token
+            .unwrap();
+        let unfinished = handle(&mut rooms, join("Still typing", Ranking::Time), now)
+            .unwrap()
+            .token
+            .unwrap();
+        let host = host.token.unwrap();
+        handle(
+            &mut rooms,
+            Command::Start {
+                code: code.clone(),
+                token: host.clone(),
+            },
+            now,
+        )
+        .unwrap();
+        let update = |token, completed, score, finished_ms| Command::Update {
+            code: code.clone(),
+            token,
+            completed,
+            position: 0,
+            score,
+            finished_ms,
+        };
+        let start = now + COUNTDOWN;
+        handle(&mut rooms, update(unfinished, 1, 200, None), start).unwrap();
+        handle(
+            &mut rooms,
+            update(host, 2, 350, Some(5_000)),
+            start + Duration::from_secs(4),
+        )
+        .unwrap();
+        let later = start + Duration::from_millis(4100);
+        let timed = handle(&mut rooms, update(faster, 2, 200, Some(2400)), later)
+            .unwrap()
+            .room
+            .unwrap();
+        assert_eq!(timed.players[0].finished_ms, Some(2400));
+        assert_eq!(timed.players[1].finished_ms, Some(4000));
+        assert_eq!(
+            timed
+                .players
+                .iter()
+                .map(|player| player.name.as_str())
+                .collect::<Vec<_>>(),
+            ["Faster", "Scorer", "Still typing"]
+        );
+        let room = rooms.get_mut(&code).unwrap();
+        room.ranking = Ranking::Points;
+        let scored = room.snapshot(code, later);
+        assert_eq!(scored.players[0].name, "Scorer");
     }
 }

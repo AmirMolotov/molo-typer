@@ -457,34 +457,30 @@ main:has(#setup:not([hidden])) { min-height: 0; padding-block: 10px 12px; }
 #listen-volume:focus-visible, #listen-seek:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 #listen-status { margin-top: 10px; }
 #listen-status:empty, #results-status:empty { display: none; }
-#listen-lyrics {
-  position: relative;
-  max-height: min(55svh, 460px);
-  overflow: auto;
-  margin: 14px 0 0;
-  padding: 4px;
+#listen-lyric-view {
+  margin-top: 16px;
+  padding: 8px 14px;
   border-block: 1px solid var(--line);
-  list-style: none;
-  scrollbar-color: var(--line) var(--background);
+  overflow: clip;
 }
+#listen-lyric-view:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+#listen-lyrics { margin: 0; padding: 0; list-style: none; }
+#listen-lyrics li { display: grid; align-items: center; min-height: 36px; }
+#listen-lyrics li.listen-center { min-height: 64px; }
 #listen-lyrics button {
-  display: grid;
-  grid-template-columns: 4ch minmax(0, 1fr);
-  gap: 14px;
-  align-items: baseline;
-  width: 100%;
-  padding: 12px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  text-align: start;
+  width: 100%; padding: 5px 10px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--muted); text-align: start;
+  font: 700 1.13rem/1.26 Barlow, sans-serif; overflow-wrap: anywhere;
 }
-#listen-lyrics button span:first-child { font: 600 .75rem/1.5 "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
-#listen-lyrics button span:last-child { font: 700 1.2rem/1.3 Barlow, sans-serif; overflow-wrap: anywhere; }
-#listen-lyrics button:hover { background: var(--panel); color: var(--ink); }
-#listen-lyrics button[aria-current] { background: #322a3d; color: var(--accent); }
+#listen-lyrics .listen-center button { color: var(--ink); }
+#listen-lyrics button[aria-current] {
+  font-size: clamp(1.65rem, 3.2vw, 2.45rem); line-height: 1.1; color: var(--accent);
+}
+#listen-lyrics.browsing li.listen-center { min-height: 36px; }
+#listen-lyrics button:hover { background: var(--panel); }
 #listen-lyrics button:focus-visible { outline-offset: -2px; }
+#listen-follow { margin: 4px 0 0 3px; }
+#listen-no-lyrics { padding: 12px 10px; }
 
 .modal {
   width: min(100% - 36px, 510px);
@@ -844,8 +840,9 @@ kbd { border: 1px solid #554961; border-radius: 4px; padding: 1px 4px 2px; font:
 #race-code { width: 9em; text-transform: uppercase; letter-spacing: .14em; }
 .race-host-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(7rem, auto); gap: 12px; }
 .race-host-fields > div { display: grid; gap: 8px; min-width: 0; }
-.race-host-access { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-top: 20px; }
+.race-host-access { display: flex; flex-wrap: wrap; align-items: start; gap: 12px; margin-top: 20px; }
 .race-host-access .difficulty { flex: 1 1 220px; margin: 0; }
+.race-host-access > .primary { align-self: end; }
 .race-library-action:has(#race-import:not([hidden])) { margin-top: 12px; }
 .public-rooms { margin: 0; padding: 0; list-style: none; }
 .public-rooms li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0; }
@@ -891,6 +888,10 @@ kbd { border: 1px solid #554961; border-radius: 4px; padding: 1px 4px 2px; font:
 .race-standings { padding: 8px 25px 11px; border-bottom: 1px solid var(--line); }
 .race-standings header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .race-standings h2 { margin: 0; font-size: .83rem; }
+.race-standings-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+#race-ranking-label { font-variant-numeric: tabular-nums; }
+.race-standings ol:not(.time-ranked) .race-score,
+.race-standings .time-ranked .has-finished .race-distance { color: var(--accent); font-weight: 650; }
 .race-standings p { margin: 0; color: var(--muted); font-size: .8rem; }
 .race-standings ol { display: grid; gap: 4px; max-height: 10rem; overflow: auto; margin: 7px 0 0; padding: 0; list-style: none; }
 .race-standings li { display: grid; grid-template-columns: minmax(8ch, 1fr) minmax(30px, 2fr) 11ch 9ch; align-items: center; gap: 8px; min-height: 22px; color: var(--muted); font-size: .78rem; font-variant-numeric: tabular-nums; }
@@ -919,4 +920,16 @@ kbd { border: 1px solid #554961; border-radius: 4px; padding: 1px 4px 2px; font:
 @media (forced-colors: active) {
   .race-meter { outline: 1px solid GrayText; }
   .race-meter i { background: Highlight; forced-color-adjust: none; }
+}
+
+@media (max-width: 700px) {
+  main:has(#listen:not([hidden])) { padding-block: 18px 14px; }
+  .listen-toolbar { margin-bottom: 12px; }
+  .listen-player { padding: 14px 14px 10px; }
+  .listen-heading { gap: 10px; margin-bottom: 12px; }
+  .listen-heading .cover-slot { width: 44px; height: 44px; }
+  .listen-heading h1 { font-size: 1.75rem; }
+  #listen-lyric-view { margin-top: 12px; padding-inline: 5px; }
+  #listen-lyrics li { min-height: 32px; }
+  #listen-lyrics li.listen-center { min-height: 52px; }
 }

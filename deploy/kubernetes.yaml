@@ -34,9 +34,9 @@ spec:
               chmod 0555 /app/server
           env:
             - name: RELEASE_BINARY
-              value: https://github.com/AmirMolotov/molo-typer/releases/download/v0.1.21/molo-typer-race-server-linux-x64
+              value: https://github.com/AmirMolotov/molo-typer/releases/download/v0.1.23/molo-typer-race-server-linux-x64
             - name: RELEASE_SHA256
-              value: "f0a2ed6c2126b7d0bdccfac9398d9b6cc2c8cb97d33cc10f45d4210117c83467"
+              value: "036af19b39bc353915db124b42dafeb6855281e87e9356cc01d0f9f1a5f4ba42"
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

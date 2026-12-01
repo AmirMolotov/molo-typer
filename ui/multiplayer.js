@@ -8,6 +8,7 @@ let raceNeedsBundle = false;
 let publicRoomsTimer;
 let publicRoomsPending = false;
 const localRaceHashes = new WeakMap();
+const raceRankingLabel = (ranking) => ranking === "time" ? "Fastest time" : "Most points";
 let settingsReturn = "menu";
 let raceName = localStorage.getItem("molo-typer-username") ?? "";
 
@@ -122,7 +123,7 @@ function renderPublicRooms(rooms, message) {
     remaining.delete(room.code);
     const [title, detail] = row.firstElementChild.children;
     title.textContent = room.title;
-    detail.textContent = `${room.artist} · Standard · ${difficulties[room.difficulty].label} · ${room.host} · ${room.player_count}/${room.capacity}`;
+    detail.textContent = `${room.artist} · Standard · ${difficulties[room.difficulty].label} · ${raceRankingLabel(room.ranking)} · ${room.host} · ${room.player_count}/${room.capacity}`;
     const join = row.lastElementChild;
     join.setAttribute("aria-label", `Join ${room.title}, hosted by ${room.host}`);
     join.disabled = racePending;
@@ -172,7 +173,7 @@ function showRaceRoom(snapshot, delay) {
   start.hidden = !host;
   start.disabled = active.starting || countdown !== null || snapshot.players.length < 2;
   byId("race-track").textContent = snapshot.track.title;
-  byId("race-track-details").textContent = `${snapshot.track.artist} · Standard · ${difficulties[snapshot.track.difficulty].label} · ${snapshot.public ? "Public" : "Code only"}`;
+  byId("race-track-details").textContent = `${snapshot.track.artist} · Standard · ${difficulties[snapshot.track.difficulty].label} · ${raceRankingLabel(snapshot.ranking)} · ${snapshot.public ? "Public" : "Code only"}`;
   byId("lobby-code").textContent = snapshot.code;
 
   const roster = byId("race-roster");
@@ -223,7 +224,14 @@ function tickRaceStart(active) {
 
 function drawRacePositions(active) {
   const list = byId("race-positions");
-  const { players, track } = active.snapshot;
+  const { players, track, ranking } = active.snapshot;
+  const timed = ranking === "time";
+  const finished = players.every((player) => player.finished_ms !== null || !player.connected);
+  const metric = timed && !finished ? `Fastest time · ${clock(Math.max(0, performance.now() - active.deadline) / 1000)}`
+    : raceRankingLabel(ranking);
+  const rankingLabel = byId("race-ranking-label");
+  if (rankingLabel.textContent !== metric) rankingLabel.textContent = metric;
+  list.classList.toggle("time-ranked", timed);
   for (const [rank, player] of players.entries()) {
     let row = list.querySelector(`[data-player="${player.id}"]`);
     if (!row) {
@@ -243,6 +251,7 @@ function drawRacePositions(active) {
     label.firstElementChild.textContent = player.name;
     label.lastElementChild.hidden = !mine;
     meter.firstElementChild.style.transform = `scaleX(${percent})`;
+    row.classList.toggle("has-finished", player.finished_ms !== null);
     distance.textContent = player.finished_ms !== null ? finishTime(player.finished_ms)
       : player.connected ? `${completion} / ${track.clips} lines` : "Left";
     points.textContent = `${number.format(score)} pts`;
@@ -251,7 +260,6 @@ function drawRacePositions(active) {
   list.tabIndex = list.scrollHeight > list.clientHeight ? 0 : -1;
   const mine = players.find(({ id }) => id === active.id);
   if (mine && mine.finished_ms !== null && active.progress.completed === track.clips) {
-    const finished = players.every((player) => player.finished_ms !== null || !player.connected);
     const text = finished ? `Race complete · ${players.findIndex(({ id }) => id === active.id) + 1} of ${players.length}`
       : "You finished. Waiting for the other players.";
     if (byId("race-finish").textContent !== text) byId("race-finish").textContent = text;
@@ -262,8 +270,9 @@ function drawRacePositions(active) {
 async function pollRace(active) {
   if (race !== active || active.polling) return;
   active.polling = true;
+  const progress = active.progress;
   try {
-    const { room, delay } = await raceCommand("update", { code: active.snapshot.code, ...active.progress }, active.token);
+    const { room, delay } = await raceCommand("update", { code: active.snapshot.code, ...progress }, active.token);
     if (race !== active) return;
     byId("race-connection").textContent = "";
     showRaceRoom(room, delay);
@@ -281,7 +290,7 @@ async function pollRace(active) {
     active.polling = false;
     if (race === active) {
       clearTimeout(active.pollTimer);
-      active.pollTimer = setTimeout(() => pollRace(active), 450);
+      active.pollTimer = setTimeout(() => pollRace(active), active.progress === progress ? 450 : 0);
     }
   }
 }
@@ -294,6 +303,9 @@ function setRacePosition(fraction) {
 function publishRaceProgress(completed, score) {
   if (!race?.launched) return;
   race.progress = { completed, position: 0, score };
+  if (completed === race.snapshot.track.clips) {
+    race.progress.finished_ms = Math.max(0, Math.round(performance.now() - race.deadline));
+  }
   drawRacePositions(race);
   clearTimeout(race.pollTimer);
   pollRace(race);
@@ -334,6 +346,7 @@ async function openRace(command, listedCode) {
       if (!songIsReadOnly(entry)) throw new Error("Choose a bundled song from your library.");
       const difficulty = byId("race-difficulty").value;
       const isPublic = byId("race-access").querySelector(":checked").value === "public";
+      const ranking = byId("race-ranking").querySelector(":checked").value;
       raceStatus("Preparing song…");
       const [track, hash] = await Promise.all([
         prepareSession(entry, difficulty, "standard"),
@@ -343,7 +356,7 @@ async function openRace(command, listedCode) {
       prepared = track;
       const { title, artist } = entry;
       reply = await raceCommand("host", {
-        name: raceName, bundled: true, public: isPublic,
+        name: raceName, bundled: true, public: isPublic, ranking,
         track: { hash, title, artist, difficulty, clips: track.chunks.length }
       });
     } else {
@@ -375,7 +388,7 @@ async function openRace(command, listedCode) {
       raceStatus("Preparing song…");
       prepared = await prepareSession(entry, difficulty, "standard");
       if (revision !== raceRevision) return;
-      reply = await raceCommand("join", { code, name: raceName, hash, clips: prepared.chunks.length });
+      reply = await raceCommand("join", { code, name: raceName, hash, clips: prepared.chunks.length, ranking: room.ranking ?? "points" });
     }
     if (revision !== raceRevision) {
       raceCommand("leave", { code: reply.room.code }, reply.token).catch(() => {});
@@ -437,6 +450,10 @@ document.addEventListener("DOMContentLoaded", () => {
   byId("race-import").addEventListener("click", () => openManager("multiplayer"));
   byId("race-host").addEventListener("submit", (event) => { event.preventDefault(); openRace("host"); });
   byId("race-join").addEventListener("submit", (event) => { event.preventDefault(); openRace("join"); });
+  byId("race-ranking").addEventListener("change", (event) => {
+    byId("race-ranking-help").textContent = event.target.value === "time"
+      ? "The fastest finish wins." : "The highest score wins.";
+  });
   byId("race-access").addEventListener("change", (event) => {
     byId("race-access-help").textContent = event.target.value === "public"
       ? "Listed in Multiplayer. Anyone with this song can join."

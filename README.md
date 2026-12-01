@@ -81,10 +81,12 @@ A timecoded blank line ends the preceding clip. The final lyric plays to the end
 In **Library**, select songs and choose **Export selected** to save a `.molobundle`. The current format compresses the original files without re-encoding them and verifies the archive and each song with SHA-256 when imported. Bundle songs are read only and importing the same song again skips its existing library entry. Older bundle files can still be imported. Earlier app versions didn't record where their saved songs came from, so reimport the original bundle to add verified, read-only entries.
 
 1. Save a multiplayer username in **Settings**.
-2. Open **Multiplayer → Host a race** and pick a bundled song and difficulty. Import or export a bundle in **Library** to make its songs available for hosting.
+2. Open **Multiplayer → Host a race** and pick a bundled song, difficulty, and ranking rule. Choose Points for the highest score or Time for the fastest finish. Import or export a bundle in **Library** to make its songs available for hosting.
 3. Choose **Public** to list the room under **Browse public rooms**, or **Code only** to keep it off the list and share the six-character code. Guests enter it under **Join with a code**. Players need the same MP3 and timed lyrics in their local library.
-4. Start the race once everyone has joined. The standings show progress and points for each player. Completed songs rank by score, then finish time. Rooms support up to eight players.
+4. Start the race once everyone has joined. The standings show progress and points for each player. Points rooms rank by score. Time rooms put finishers first and rank them by elapsed time. Rooms support up to eight players.
 
 The Rust race server holds rooms in memory for up to 90 minutes. It receives usernames, song identifiers and metadata, and progress. Audio and lyrics stay on each player's computer. A server restart closes its rooms. Scores come from each player's app.
 
 Run `cargo run --locked -p molo-typer-race-server` for local development. Set `MOLO_TYPER_LOCAL_RACE_PORT=8080` before starting the desktop app to use that server. Use `deploy/Dockerfile` to build the Linux server. The Kubernetes deployment downloads the server from the matching GitHub Release and checks its SHA-256 before starting. Update the release URL and checksum together when deploying a new server build.
+
+In a song preview, the lyrics follow the audio with one previous line, the highlighted current line, and two upcoming lines. Scroll over the lyrics to browse, or focus the lyric view and press Up or Down. Choose **Follow playback** to return to the current lyric, or select a visible lyric to seek to it.

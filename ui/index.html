@@ -128,6 +128,14 @@
             </div>
             <p id="race-song-help">Everyone needs the same song in their library.</p>
             <div class="race-host-access">
+              <fieldset class="difficulty" id="race-ranking" aria-describedby="race-ranking-help">
+                <legend>Rank by</legend>
+                <div class="difficulty-options">
+                  <label><input type="radio" name="race-ranking" value="points" checked><span>Points</span></label>
+                  <label><input type="radio" name="race-ranking" value="time"><span>Time</span></label>
+                </div>
+                <p id="race-ranking-help">The highest score wins.</p>
+              </fieldset>
               <fieldset class="difficulty" id="race-access" aria-describedby="race-access-help">
                 <legend>Room access</legend>
                 <div class="difficulty-options">
@@ -396,7 +404,11 @@
         </div>
         <p id="listen-status" class="source-status" role="status"></p>
       </section>
-      <ul id="listen-lyrics" aria-label="Timed lyrics"></ul>
+      <section id="listen-lyric-view" aria-label="Timed lyrics. Use the scroll wheel or Up and Down arrows to browse." tabindex="0">
+        <p id="listen-no-lyrics" class="source-status" hidden>No timed lyrics for this song.</p>
+        <ul id="listen-lyrics"></ul>
+        <button id="listen-follow" type="button" class="subtle" hidden>Follow playback</button>
+      </section>
     </section>
 
     <section class="history" id="history" aria-labelledby="history-title" hidden>
@@ -448,7 +460,10 @@
       </div>
 
       <section id="race-standings" class="race-standings" aria-labelledby="race-standings-title" hidden>
-        <header><h2 id="race-standings-title" tabindex="-1">Race standings</h2><p id="race-connection" role="status"></p></header>
+        <header>
+          <div class="race-standings-heading"><h2 id="race-standings-title" tabindex="-1">Race standings</h2><p id="race-ranking-label"></p></div>
+          <p id="race-connection" role="status"></p>
+        </header>
         <ol id="race-positions"></ol>
         <p id="race-finish" role="status" hidden></p>
       </section>

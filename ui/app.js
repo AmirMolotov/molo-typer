@@ -39,6 +39,8 @@ const cue = byId("cue");
 const results = byId("results");
 const listenAudio = byId("listen-audio");
 const listenLyrics = byId("listen-lyrics");
+const listenLyricView = byId("listen-lyric-view");
+const listenFollow = byId("listen-follow");
 const listenToggle = byId("listen-toggle");
 const listenSeek = byId("listen-seek");
 const listenProgress = byId("listen-progress");
@@ -118,7 +120,10 @@ let pendingPlay;
 let listening;
 let listenUrl;
 let listenCues = [];
-let listenIndex = -1;
+let listenBrowse = null;
+let listenWindow = { anchor: null, key: "" };
+let listenFrame = 0;
+let listenWheel = { delta: 0, at: 0 };
 
 const selectedDifficulty = () => difficultyField.querySelector(":checked").value;
 const chunk = () => session?.chunks[index];
@@ -1132,8 +1137,9 @@ function renderListenPlayer() {
 function seekListen(position) {
   if (listenSeek.disabled) return;
   listenAudio.currentTime = Math.max(0, Math.min(position, listenAudio.duration));
+  listenBrowse = null;
   renderListenPlayer();
-  updateListenCue();
+  updateListenCue(false);
 }
 
 async function playListening() {
@@ -1152,26 +1158,113 @@ function stopListening() {
   listenAudio.load();
   URL.revokeObjectURL(listenUrl);
   listenUrl = listening = undefined;
+  cancelAnimationFrame(listenFrame);
+  listenFrame = 0;
   listenCues = [];
-  listenIndex = -1;
+  listenBrowse = null;
+  listenWindow = { anchor: null, key: "" };
+  listenWheel = { delta: 0, at: 0 };
   listenLyrics.replaceChildren();
+  listenFollow.hidden = true;
   byId("listen-cover").replaceChildren();
   renderListenPlayer();
 }
 
-function updateListenCue() {
-  const time = listenAudio.currentTime;
-  const next = listenCues.findLastIndex(({ start }) => start <= time);
-  const active = next !== -1 && (listenCues[next].end === null || time < listenCues[next].end) ? next : -1;
-  if (active === listenIndex) return;
-  listenLyrics.children[listenIndex]?.firstElementChild.removeAttribute("aria-current");
-  listenIndex = active;
-  const row = listenLyrics.children[active];
-  if (!row) return;
-  row.firstElementChild.setAttribute("aria-current", "true");
-  if (row.offsetTop < listenLyrics.scrollTop || row.offsetTop + row.offsetHeight > listenLyrics.scrollTop + listenLyrics.clientHeight) {
-    listenLyrics.scrollTop = row.offsetTop - listenLyrics.clientHeight / 3;
+function latestListenCue(time) {
+  let low = 0;
+  let high = listenCues.length;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (listenCues[mid].start <= time) low = mid + 1;
+    else high = mid;
   }
+  return low - 1;
+}
+
+function updateListenCue(motion = true) {
+  if (!listening || !listenCues.length) return;
+  const time = listenAudio.currentTime;
+  const latest = latestListenCue(time);
+  const cue = listenCues[latest];
+  const active = cue && !listenAudio.ended && (cue.end === null || time < cue.end) ? latest : -1;
+  const center = listenBrowse ?? active;
+  const anchor = center >= 0 ? center : latest + 1;
+  const indices = center >= 0
+    ? [center - 1, center, center + 1, center + 2]
+    : [latest, -1, latest + 1, latest + 2];
+  const key = `${indices.join(",")}:${active}:${listenBrowse !== null}`;
+  if (listenWindow.key === key) return;
+  const direction = listenWindow.anchor === null ? 0 : anchor - listenWindow.anchor;
+  const slide = motion && Math.abs(direction) === 1 && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const existing = new Map(Array.from(listenLyrics.children, (row) => [row.dataset.cue, row]));
+  const before = new Map();
+  for (const row of existing.values()) {
+    if (slide) before.set(row, row.getBoundingClientRect().top);
+    for (const animation of row.getAnimations()) animation.cancel();
+  }
+
+  const focused = document.activeElement;
+  const focusInLyrics = listenLyrics.contains(focused);
+  const rows = indices.map((index, slot) => {
+    const cue = listenCues[index];
+    const cueKey = cue ? String(index) : `blank-${slot}`;
+    let row = existing.get(cueKey);
+    if (!row) {
+      row = document.createElement("li");
+      row.dataset.cue = cueKey;
+      if (cue) {
+        const jump = document.createElement("button");
+        jump.type = "button";
+        jump.textContent = cue.lyric;
+        jump.dir = "auto";
+        jump.addEventListener("click", () => seekListen(cue.start));
+        row.append(jump);
+      } else {
+        row.setAttribute("aria-hidden", "true");
+      }
+    }
+    existing.delete(cueKey);
+    row.classList.toggle("listen-center", slot === 1);
+    const jump = row.firstElementChild;
+    if (jump && index === active) jump.setAttribute("aria-current", "true");
+    else jump?.removeAttribute("aria-current");
+    if (listenLyrics.children[slot] !== row) listenLyrics.insertBefore(row, listenLyrics.children[slot] ?? null);
+    return row;
+  });
+  for (const row of existing.values()) row.remove();
+  if (focusInLyrics && document.activeElement !== focused) {
+    (focused.isConnected ? focused : listenLyricView).focus({ preventScroll: true });
+  }
+  if (slide) {
+    const moves = rows.filter((row) => row.firstElementChild).map((row) => [
+      row, before.has(row) ? before.get(row) - row.getBoundingClientRect().top : direction * 11
+    ]);
+    for (const [row, shift] of moves) {
+      row.animate([
+        { transform: `translateY(${shift}px)`, opacity: before.has(row) ? 1 : .45 },
+        { transform: "none", opacity: 1 }
+      ], { duration: 185, easing: "cubic-bezier(.23, 1, .32, 1)" });
+    }
+  }
+  listenWindow = { anchor, key };
+  listenFollow.hidden = listenBrowse === null;
+  listenLyrics.classList.toggle("browsing", listenBrowse !== null);
+}
+
+function browseListenLyrics(step, motion) {
+  if (!listening || !listenCues.length) return;
+  const current = listenBrowse ?? Math.max(0, latestListenCue(listenAudio.currentTime));
+  const next = Math.max(0, Math.min(listenCues.length - 1, current + step));
+  if (next === current) return;
+  listenBrowse = next;
+  updateListenCue(motion);
+}
+
+function tickListenLyrics() {
+  listenFrame = 0;
+  if (!listening || listenAudio.paused || listenAudio.ended) return;
+  if (!listenAudio.seeking) updateListenCue();
+  listenFrame = requestAnimationFrame(tickListenLyrics);
 }
 
 function openListen(entry) {
@@ -1179,20 +1272,8 @@ function openListen(entry) {
     listenCues = await host("parse", { text: await entry.lyrics.text() });
     listening = entry;
     listenUrl = URL.createObjectURL(entry.audio);
-    listenLyrics.replaceChildren(...listenCues.map(({ start, lyric }) => {
-      const row = document.createElement("li");
-      const jump = document.createElement("button");
-      const time = document.createElement("span");
-      const line = document.createElement("span");
-      jump.type = "button";
-      time.textContent = clock(start);
-      line.textContent = lyric;
-      line.dir = "auto";
-      jump.append(time, line);
-      jump.addEventListener("click", () => seekListen(start));
-      row.append(jump);
-      return row;
-    }));
+    listenLyrics.hidden = !listenCues.length;
+    byId("listen-no-lyrics").hidden = Boolean(listenCues.length);
     byId("listen-title").textContent = entry.title;
     byId("listen-artist").textContent = entry.artist;
     const languages = lyricLanguageLabel(entry.lyricLanguages);
@@ -1785,6 +1866,32 @@ listenSeek.addEventListener("keydown", (event) => {
   seekListen(listenAudio.currentTime + (event.key === "ArrowLeft" || event.key === "ArrowDown" ? -5 : 5));
 });
 listenVolume.addEventListener("input", () => { listenAudio.volume = listenVolume.valueAsNumber / 100; });
+listenLyricView.addEventListener("wheel", (event) => {
+  if (event.ctrlKey || !listenCues.length || !event.deltaY) return;
+  event.preventDefault();
+  const amount = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 80 : 1);
+  if (event.timeStamp - listenWheel.at > 140 || Math.sign(amount) !== Math.sign(listenWheel.delta)) {
+    listenWheel.delta = 0;
+  }
+  listenWheel.at = event.timeStamp;
+  listenWheel.delta += amount;
+  if (Math.abs(listenWheel.delta) >= 36) {
+    browseListenLyrics(Math.sign(listenWheel.delta), true);
+    listenWheel.delta = 0;
+  }
+}, { passive: false });
+listenLyricView.addEventListener("keydown", (event) => {
+  if (!["ArrowUp", "ArrowDown", "PageUp", "PageDown"].includes(event.key)) return;
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault();
+  const step = event.key.startsWith("Page") ? 4 : 1;
+  browseListenLyrics(event.key.endsWith("Up") ? -step : step, false);
+});
+listenFollow.addEventListener("click", () => {
+  listenBrowse = null;
+  updateListenCue(false);
+  listenLyricView.focus({ preventScroll: true });
+});
 for (const event of ["durationchange", "timeupdate", "seeked", "pause", "ended"]) {
   listenAudio.addEventListener(event, () => {
     renderListenPlayer();
@@ -1798,6 +1905,7 @@ listenAudio.addEventListener("error", () => {
 listenAudio.addEventListener("play", () => {
   renderListenPlayer();
   listenStatus("");
+  if (!listenFrame) listenFrame = requestAnimationFrame(tickListenLyrics);
 });
 byId("open-library").addEventListener("click", () => showPage("song-library"));
 byId("open-history").addEventListener("click", () => openHistory());
