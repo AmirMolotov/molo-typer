@@ -30,3 +30,7 @@ Multiplayer opens a game menu with the Lyric Editor’s action rows on the left 
 ## Song preview
 
 The lyric view follows timed audio with one previous line, an enlarged lilac current line, and two upcoming lines. Lines shift vertically as playback advances. The wheel or focused arrow keys browse without changing playback, and Follow playback returns to the current cue. Reduced motion keeps cue changes still.
+
+## Lyricsfile editor
+
+Find lyrics uses the same radio treatment as difficulty selection. Loading a Lyricsfile places the editable YAML beside a preview in the editor’s input surface. At narrow widths the editor opens the Preview pane and keeps the YAML available under Lyricsfile source. The preview shows the next line before it plays and bolds the current word in lilac when timing is available. The timestamp returns to the displayed line.

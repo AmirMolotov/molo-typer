@@ -19,6 +19,9 @@
   const syncStatus = byId("editor-sync-status");
   const preview = byId("editor-word-preview");
   const previewLine = byId("editor-preview-line");
+  const previewTime = byId("editor-preview-time");
+  const previewFormat = byId("editor-preview-format");
+  const previewStatus = byId("editor-preview-status");
   const timestamp = /^\[(\d+):(\d+)(?:\.(\d*))?\]/;
   const timestampPrefix = /^(?:\[\d+:\d+(?:\.\d*)?\])+/;
   let rows = [];
@@ -27,6 +30,7 @@
   let cues = [];
   let yamlCues = [];
   let yamlCue;
+  let yamlPhase;
   let yamlTimer;
   let yamlPlain;
   let playingRow = -1;
@@ -81,16 +85,34 @@
     renderSelection(true);
   }
 
+  function renderLyricsfilePreview(force) {
+    const time = Number.isFinite(audio.duration) ? audio.currentTime : -1;
+    const active = audio.ended ? undefined :
+      yamlCues.findLast(({ start, end }) => start <= time && time < (end ?? Infinity));
+    const next = active ? undefined : yamlCues.find(({ start }) => start > time);
+    const cue = active ?? next ?? yamlCues.at(-1);
+    const phase = active ? "Current line" : next ? "Next line" : "Last line";
+    if (cue !== yamlCue || phase !== yamlPhase || force) {
+      yamlCue = cue;
+      yamlPhase = phase;
+      previewLine.replaceChildren(...(cue ? lyricNodes(cue) : yamlPlain ? [yamlPlain] : []));
+      previewLine.hidden = !previewLine.childNodes.length;
+      previewLine.classList.toggle("plain", !cue);
+      previewLine.classList.toggle("current", Boolean(active && !cue.words?.length));
+      previewTime.hidden = !cue;
+      if (cue) {
+        const position = timeLabel(Math.round(cue.start * 1000));
+        previewTime.textContent = `${phase} · ${position}`;
+        previewTime.setAttribute("aria-label", `Seek to ${position}`);
+      }
+    }
+    previewTime.disabled = busy || !cue || cue.start >= audio.duration || !Number.isFinite(audio.duration);
+    if (cue) highlightWords(previewLine.children, cue, active ? time : -1);
+  }
+
   function renderPlayingLine(force = false) {
     if (!preview.hidden) {
-      const time = audio.ended ? -1 : audio.currentTime;
-      const cue = yamlCues.findLast(({ start, end }) => start <= time && time < (end ?? Infinity));
-      if (cue !== yamlCue || force) {
-        yamlCue = cue;
-        previewLine.replaceChildren(...(cue ? lyricNodes(cue) :
-          [yamlCues.length ? "♪" : yamlPlain || "No timed lyrics."]));
-      }
-      if (cue) highlightWords(previewLine.children, cue, time);
+      renderLyricsfilePreview(force);
       return;
     }
     const cue = Number.isFinite(audio.duration) ?
@@ -151,14 +173,20 @@
       const yaml = isLyricsfile(source);
       preview.hidden = !yaml;
       byId("editor-show-sync").textContent = yaml ? "Preview" : "Sync lines";
-      byId("editor-help").textContent = yaml ? "Lyricsfile YAML. Play the audio to preview synced lyrics." :
+      byId("editor-show-lyrics").textContent = yaml ? "Lyricsfile source" : "Lyrics";
+      byId("editor-lyrics-label").textContent = yaml ? "Lyricsfile source" : "Lyrics";
+      byId("editor-help").textContent = yaml ? "Edit the YAML here. Play the audio to check the timing." :
         "Paste one lyric per line. Shift+Space types a space.";
       clearTimeout(yamlTimer);
       if (yaml) {
         rows = buttons = cues = yamlCues = [];
         yamlCue = undefined;
-        yamlPlain = "Reading Lyricsfile…";
+        yamlPlain = undefined;
+        previewFormat.textContent = "";
+        previewStatus.textContent = "Reading Lyricsfile…";
+        previewStatus.classList.remove("error");
         renderPlayingLine(true);
+        if (source === loadedLyrics) setEditorPane("sync");
         renderSelection();
         yamlTimer = setTimeout(async () => {
           try {
@@ -166,9 +194,13 @@
             if (editorLyrics.value !== source) return;
             yamlCues = parsed.cues;
             yamlPlain = parsed.plain;
+            previewFormat.textContent = yamlCues.some((cue) => cue.words?.length) ? "Word-synced" :
+              yamlCues.length ? "Line-synced" : yamlPlain ? "Plain lyrics" : "";
+            previewStatus.textContent = yamlCues.length || yamlPlain ? "" : "This Lyricsfile has no lyrics to preview.";
           } catch {
             if (editorLyrics.value !== source) return;
-            yamlPlain = "Check the Lyricsfile YAML.";
+            previewStatus.textContent = "Check the YAML in Lyricsfile source.";
+            previewStatus.classList.add("error");
           }
           renderPlayingLine(true);
         }, 150);
@@ -480,6 +512,7 @@
   seek.addEventListener("input", () => { seekTo(seek.valueAsNumber); renderTransport(); });
   byId("editor-rewind").addEventListener("click", () => seekTo(audio.currentTime - 5));
   byId("editor-forward").addEventListener("click", () => seekTo(audio.currentTime + 5));
+  previewTime.addEventListener("click", () => { if (yamlCue) seekTo(yamlCue.start); });
   jump.addEventListener("click", () => seekTo((rows[activeLine()].milliseconds + lyricOffset) / 1000));
   earlier.addEventListener("click", () => setTime(Math.max(0, rows[activeLine()].milliseconds - 100), false));
   later.addEventListener("click", () => setTime(rows[activeLine()].milliseconds + 100, false));
@@ -512,6 +545,7 @@
     const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
     const editingText = event.target !== seek && event.target.closest?.("input, textarea, select, [contenteditable]");
     if (event.key === " " && plain) {
+      if (event.target.closest?.("button, .file-control")) return;
       event.preventDefault();
       if (!event.repeat) togglePlayback();
     } else if ((event.ctrlKey && event.key === "Enter") || (plain && !editingText && event.key === "v")) {
@@ -534,6 +568,7 @@
     byId("editor-language-summary").textContent = languages ? `· ${languages}` : "";
     byId("editor-player-title").textContent = songName.value.trim() || "Audio timeline";
     updateRows();
+    if (!preview.hidden) renderLyricsfilePreview(false);
   });
   updateRows();
   renderTransport();

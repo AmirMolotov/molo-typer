@@ -37,6 +37,10 @@
     editorDirty = true;
     dialog.close();
     updateSetup();
+    if (yaml) {
+      byId("editor-show-sync").click();
+      byId("editor-preview-title").focus({ preventScroll: true });
+    }
     sourceStatus(yaml ? "Lyricsfile loaded. Play the audio to check the timing." :
       timed ? "Timed lyrics loaded. Check that the timing matches your audio." : "Plain lyrics loaded. Set the line times in Sync lines.");
   }
@@ -74,7 +78,7 @@
     request?.abort();
     const controller = new AbortController();
     request = controller;
-    const yaml = format.value === "yaml";
+    const yaml = format.querySelector(":checked").value === "yaml";
     const query = new URLSearchParams({ track_name: track.value.trim() });
     if (artist.value.trim()) query.set("artist_name", artist.value.trim());
     report("Searching LRCLIB…");
@@ -101,7 +105,7 @@
           distance(first) - distance(second))
         .slice(0, 8);
       results.replaceChildren(...matches.map((item) => renderResult(item, duration, yaml)));
-      report(matches.length ? "" : yaml ? "No Lyricsfiles found. Try LRC or plain lyrics, or import a .lyricsfile.yaml file." :
+      report(matches.length ? "" : yaml ? "No Lyricsfiles found. Try LRC or plain, or import a .lyricsfile.yaml file." :
         "No lyrics found. Try another spelling or leave the artist blank.");
     } catch {
       if (!controller.signal.aborted) report("Couldn’t reach LRCLIB. Try again in a moment.", true);
@@ -124,6 +128,9 @@
     request?.abort();
     results.replaceChildren();
     report("");
+    byId("lyrics-format-detail").textContent = format.querySelector(":checked").value === "yaml"
+      ? ".lyricsfile.yaml · Word timings when available."
+      : "Line timings when available.";
   });
   for (const input of [track, artist]) input.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.isComposing) {

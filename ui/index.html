@@ -293,7 +293,7 @@
         <div class="lyric-editor">
           <div class="editor-text">
             <div class="editor-sync-heading">
-              <label for="editor-lyrics">Lyrics <span id="editor-language-summary"></span></label>
+              <label for="editor-lyrics"><span id="editor-lyrics-label">Lyrics</span> <span id="editor-language-summary"></span></label>
               <div class="editor-lyric-actions">
                 <button id="editor-find-lyrics" class="subtle" type="button">Find lyrics</button>
                 <label class="file-control editor-import"><input id="lrc" type="file" accept=".lrc,.txt,.yaml,.yml" aria-label="Choose Lyricsfile, LRC or text file"><span>Import lyrics</span></label>
@@ -303,9 +303,16 @@
             <textarea id="editor-lyrics" rows="9" spellcheck="false" aria-describedby="editor-help" placeholder="Paste your lyrics here"></textarea>
           </div>
           <div class="editor-sync">
-            <section id="editor-word-preview" aria-label="Lyrics preview" hidden>
-              <h2>Lyrics preview</h2>
-              <p id="editor-preview-line" dir="auto"></p>
+            <section id="editor-word-preview" aria-labelledby="editor-preview-title" hidden>
+              <div>
+                <div class="editor-sync-heading"><h2 id="editor-preview-title" tabindex="-1">Lyrics preview</h2></div>
+                <p id="editor-preview-format"></p>
+              </div>
+              <div class="editor-preview-surface">
+                <button id="editor-preview-time" class="subtle" type="button" disabled hidden></button>
+                <p id="editor-preview-line" dir="auto"></p>
+                <p id="editor-preview-status" class="source-status" role="status"></p>
+              </div>
             </section>
             <div class="editor-sync-heading">
               <h2>Sync lines</h2>
@@ -363,11 +370,15 @@
           <div class="track-fields">
             <label>Song title <input id="lyrics-lookup-track" type="search" maxlength="200" dir="auto"></label>
             <label>Artist <input id="lyrics-lookup-artist" type="search" maxlength="200" dir="auto"></label>
-            <label>Format <select id="lyrics-lookup-format">
-              <option value="lrc">LRC or plain lyrics</option>
-              <option value="yaml">Lyricsfile (.lyricsfile.yaml)</option>
-            </select></label>
           </div>
+          <fieldset id="lyrics-lookup-format" class="difficulty" aria-describedby="lyrics-format-detail">
+            <legend>Format</legend>
+            <div class="difficulty-options">
+              <label><input type="radio" name="lyrics-format" value="lrc" checked><span>LRC or plain</span></label>
+              <label><input type="radio" name="lyrics-format" value="yaml"><span>Lyricsfile</span></label>
+            </div>
+            <p id="lyrics-format-detail">Line timings when available.</p>
+          </fieldset>
           <div class="modal-actions">
             <button id="lyrics-lookup-close" class="secondary" type="button">Close</button>
             <button id="lyrics-lookup-search" class="primary" type="button">Search LRCLIB</button>

@@ -1845,18 +1845,24 @@ async function importLyrics() {
     return;
   }
   if (editorLyrics.value && editorLyrics.value !== loadedLyrics && !window.confirm("Replace the lyrics in the editor?")) return;
+  let imported = false;
   await runSetup("Reading lyrics…", async () => {
     const text = await file.text();
     const parsed = yaml ? await host("read_lyricsfile", { text }) : undefined;
     editorLyrics.value = text;
     loadedLyrics = editorLyrics.value;
     editorDirty = true;
+    imported = true;
     const metadata = parsed ? [parsed.language].filter(Boolean) : [...text.matchAll(/^\s*\[(?:la|lang|language):([^\]\r\n]+)\]/gim)]
       .flatMap(([, value]) => value.split(","));
     if (!editorLanguages.value.trim()) editorLanguages.value = normalizeLyricLanguages(metadata).join(", ");
     sourceStatus("");
   });
-  editorLyrics.focus();
+  if (!imported) return;
+  if (yaml) {
+    byId("editor-show-sync").click();
+    byId("editor-preview-title").focus({ preventScroll: true });
+  } else editorLyrics.focus({ preventScroll: true });
 }
 
 function resetReplay() {

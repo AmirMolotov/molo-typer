@@ -307,8 +307,8 @@ main:has(#setup:not([hidden])) { min-height: 0; padding-block: 10px 12px; }
 .editor-lyric-actions .subtle { min-height: 34px; }
 .editor-lyric-actions .editor-import { border-color: transparent; color: var(--accent); }
 #editor-language-summary { color: var(--muted); font-size: .8rem; font-weight: 400; overflow-wrap: anywhere; }
-#editor-help, #editor-sync-help, #editor-line-count { color: var(--muted); font-size: .8rem; }
-#editor-help, #editor-sync-help { margin: 5px 0 9px; }
+#editor-help, #editor-sync-help, #editor-line-count, #editor-preview-format { color: var(--muted); font-size: .8rem; }
+#editor-help, #editor-sync-help, #editor-preview-format { margin: 5px 0 9px; }
 #editor-lyrics {
   display: block;
   width: 100%;
@@ -350,6 +350,10 @@ main:has(#setup:not([hidden])) { min-height: 0; padding-block: 10px 12px; }
 .editor-sync-actions :is(.primary, .secondary, .subtle) { min-height: 34px; padding-inline: 8px; }
 .editor-actions { justify-content: end; margin-inline-start: auto; }
 #lyrics-lookup-status { margin-top: 10px; }
+#lyrics-lookup-format { margin: 16px 0 0; }
+#lyrics-lookup-format legend { color: var(--muted); font-size: .82rem; }
+#lyrics-format-detail { margin-top: 8px; color: var(--muted); font-size: .8rem; }
+#lyrics-lookup .modal-actions { margin-top: 16px; }
 .song-details-lookup { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 #find-song-details { color: var(--accent); }
 #lyrics-lookup-status:empty, #song-details-status:empty, :is(#lyrics-lookup-results, #song-details-results):empty { display: none; }
@@ -480,8 +484,33 @@ main:has(#setup:not([hidden])) { min-height: 0; padding-block: 10px 12px; }
 #listen-lyrics button.word-synced[aria-current] { color: var(--ink); }
 .sung-word { font-weight: 700; color: var(--accent); }
 .editor-sync:has(#editor-word-preview:not([hidden])) > :not(#editor-word-preview) { display: none; }
-#editor-word-preview { min-height: 0; overflow: auto; }
-#editor-preview-line { margin-top: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#editor-word-preview { display: grid; grid-template-rows: auto minmax(0, 1fr); flex: 1; min-height: 0; }
+#editor-preview-title:focus { outline: none; }
+#editor-preview-format { min-height: 1lh; }
+.editor-preview-surface {
+  display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 16px;
+  overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--input);
+}
+#editor-preview-time {
+  align-self: flex-start; margin-inline-start: -8px; flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+#editor-preview-line {
+  color: var(--ink); font: 400 1.5rem/1.45 "Segoe UI", system-ui, sans-serif;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+#editor-preview-line.current { color: var(--accent); }
+#editor-preview-line.plain { font-size: .95rem; }
+#editor-preview-status { color: var(--muted); }
+#editor-preview-status:empty { display: none; }
+#editor-preview-status.error { color: var(--error); }
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  #editor-preview-time { transition: transform 140ms cubic-bezier(.23, 1, .32, 1); }
+  #editor-preview-time:active:not(:disabled, :focus-visible) { transform: scale(.97); }
+}
+@media (forced-colors: active) {
+  .sung-word, #editor-preview-line.current { color: Highlight; }
+}
 #listen-lyrics.browsing li.listen-center { min-height: 36px; }
 #listen-lyrics button:hover { background: var(--panel); }
 #listen-lyrics button:focus-visible { outline-offset: -2px; }
