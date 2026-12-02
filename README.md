@@ -4,9 +4,11 @@ A Windows desktop typing game that follows your song’s timed lyrics.
 
 ## Run the app
 
-Download the Windows ZIP from [Releases](https://github.com/AmirMolotov/molo-typer/releases), extract it, and open `molo-typer.exe`. The app uses the Microsoft Edge WebView2 runtime.
+Download and run the Windows **setup.exe** from [Releases](https://github.com/AmirMolotov/molo-typer/releases). It installs Molo Typer for your account and adds a Start menu shortcut. Setup needs internet access if Microsoft Edge WebView2 Runtime is missing. You can also extract the Windows ZIP and run `molo-typer.exe` directly.
 
 From the project folder, run `cargo run` with Rust 1.88 or newer, the Windows C++ Build Tools with the Windows SDK, and the Microsoft Edge WebView2 runtime installed. Use `cargo test` to check the LRC parser and the embedded Rune matching rule.
+
+To build the Windows x64 installer, run `powershell -File installer/build.ps1` from an x64 Windows Rust toolchain with Inno Setup 6 on your PATH. Pass `-Compiler "C:\path\to\ISCC.exe"` if needed. The installer is written to `target/release`.
 
 ## Play
 
