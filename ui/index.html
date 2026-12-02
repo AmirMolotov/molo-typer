@@ -296,13 +296,17 @@
               <label for="editor-lyrics">Lyrics <span id="editor-language-summary"></span></label>
               <div class="editor-lyric-actions">
                 <button id="editor-find-lyrics" class="subtle" type="button">Find lyrics</button>
-                <label class="file-control editor-import"><input id="lrc" type="file" accept=".lrc,.txt" aria-label="Choose LRC or text file"><span>Import lyrics</span></label>
+                <label class="file-control editor-import"><input id="lrc" type="file" accept=".lrc,.txt,.yaml,.yml" aria-label="Choose Lyricsfile, LRC or text file"><span>Import lyrics</span></label>
               </div>
             </div>
             <p id="editor-help">Paste one lyric per line. Shift+Space types a space.</p>
             <textarea id="editor-lyrics" rows="9" spellcheck="false" aria-describedby="editor-help" placeholder="Paste your lyrics here"></textarea>
           </div>
           <div class="editor-sync">
+            <section id="editor-word-preview" aria-label="Lyrics preview" hidden>
+              <h2>Lyrics preview</h2>
+              <p id="editor-preview-line" dir="auto"></p>
+            </section>
             <div class="editor-sync-heading">
               <h2>Sync lines</h2>
               <span id="editor-line-count" role="status"></span>
@@ -359,6 +363,10 @@
           <div class="track-fields">
             <label>Song title <input id="lyrics-lookup-track" type="search" maxlength="200" dir="auto"></label>
             <label>Artist <input id="lyrics-lookup-artist" type="search" maxlength="200" dir="auto"></label>
+            <label>Format <select id="lyrics-lookup-format">
+              <option value="lrc">LRC or plain lyrics</option>
+              <option value="yaml">Lyricsfile (.lyricsfile.yaml)</option>
+            </select></label>
           </div>
           <div class="modal-actions">
             <button id="lyrics-lookup-close" class="secondary" type="button">Close</button>
@@ -374,6 +382,7 @@
     <section class="listen" id="listen" aria-labelledby="listen-title" hidden>
       <div class="listen-toolbar">
         <button id="listen-back" type="button" class="secondary">Song select</button>
+        <button id="listen-compact" type="button" class="subtle" aria-pressed="false">Mini player</button>
         <button id="listen-play-track" type="button" class="primary" aria-haspopup="dialog">Play this song</button>
       </div>
       <section class="listen-player" aria-label="Music player">
@@ -396,9 +405,11 @@
         </div>
         <div class="listen-controls">
           <div class="listen-transport" role="group" aria-label="Playback">
+            <button id="listen-previous" class="subtle" type="button" aria-label="Previous song" hidden>Previous</button>
             <button id="listen-rewind" class="subtle" type="button" aria-label="Back 10 seconds" disabled>−10s</button>
             <button id="listen-toggle" class="play-button" type="button" aria-label="Play song" disabled><span class="play-icon" aria-hidden="true"></span></button>
             <button id="listen-forward" class="subtle" type="button" aria-label="Forward 10 seconds" disabled>+10s</button>
+            <button id="listen-next" class="subtle" type="button" aria-label="Next song" hidden>Next</button>
           </div>
           <label class="listen-volume">Volume <input id="listen-volume" type="range" min="0" max="100" value="100"></label>
         </div>
@@ -498,6 +509,7 @@
     <p id="play-modes-track" dir="auto"></p>
     <div class="play-mode-options">
       <button type="button" data-mode="standard" autofocus><strong>Standard</strong><span>Read the lyric while it plays. Match it to advance.</span></button>
+      <button type="button" data-mode="words"><strong>Word by Word</strong><span>Play and type one timed word at a time. Requires word-synced lyrics.</span></button>
       <button type="button" data-mode="memory"><strong>Memory</strong><span>Start typing while the lyric is visible. Keep going after it disappears.</span></button>
       <button type="button" data-mode="listen"><strong>Listen</strong><span>Listen to each clip and type what you hear.</span></button>
     </div>

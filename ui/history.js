@@ -64,7 +64,7 @@ function historyRun(run) {
   description.textContent = `${modeName(run.mode)} · ${difficulties[run.difficulty].label} · ${finishDate.format(run.date)}`;
   info.append(title, description);
   const metrics = document.createElement("span");
-  const score = run.mode === "standard" ? `${number.format(run.score)} pts` : percentage.format(run.score);
+  const score = isRecallMode(run.mode) ? percentage.format(run.score) : `${number.format(run.score)} pts`;
   const result = document.createElement("strong");
   result.textContent = `${score} · ${finishTime(run.time)}`;
   const misses = document.createElement("span");

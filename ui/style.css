@@ -476,11 +476,28 @@ main:has(#setup:not([hidden])) { min-height: 0; padding-block: 10px 12px; }
 #listen-lyrics button[aria-current] {
   font-size: clamp(1.65rem, 3.2vw, 2.45rem); line-height: 1.1; color: var(--accent);
 }
+#listen-lyrics button.word-synced { font-family: inherit; font-weight: 400; white-space: pre-wrap; }
+#listen-lyrics button.word-synced[aria-current] { color: var(--ink); }
+.sung-word { font-weight: 700; color: var(--accent); }
+.editor-sync:has(#editor-word-preview:not([hidden])) > :not(#editor-word-preview) { display: none; }
+#editor-word-preview { min-height: 0; overflow: auto; }
+#editor-preview-line { margin-top: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 #listen-lyrics.browsing li.listen-center { min-height: 36px; }
 #listen-lyrics button:hover { background: var(--panel); }
 #listen-lyrics button:focus-visible { outline-offset: -2px; }
 #listen-follow { margin: 4px 0 0 3px; }
-#listen-no-lyrics { padding: 12px 10px; }
+#listen-no-lyrics { padding: 12px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+main:has(.compact-player:not([hidden])) { width: calc(100% - 24px); padding-block: 10px; }
+.compact-player .listen-toolbar { justify-content: end; margin-bottom: 6px; }
+.compact-player :is(#listen-back, #listen-play-track, #listen-languages, #listen-lyric-view, #listen-rewind, #listen-forward, .listen-volume) { display: none; }
+.compact-player .listen-player { padding: 12px; }
+.compact-player .listen-heading { margin-bottom: 8px; }
+.compact-player .listen-heading .cover-slot { width: 44px; height: 44px; }
+.compact-player .listen-heading > div:last-child { min-width: 0; }
+.compact-player .listen-heading :is(h1, p) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compact-player .listen-heading h1 { font-size: 1.3rem; }
+.compact-player .listen-controls { justify-content: center; }
 
 .modal {
   width: min(100% - 36px, 510px);

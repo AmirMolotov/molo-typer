@@ -2,6 +2,7 @@
 
 mod bundle;
 mod lrc;
+mod lyricsfile;
 mod race;
 mod song_catalog;
 
@@ -10,7 +11,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{borrow::Cow, cell::RefCell, error::Error, path::PathBuf, sync::Arc, thread};
 use tao::{
-    dpi::LogicalSize,
+    dpi::{LogicalSize, PhysicalSize},
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder},
     window::WindowBuilder,
@@ -32,6 +33,12 @@ enum Action {
         #[serde(default)]
         validate: bool,
     },
+    ReadLyricsfile {
+        text: String,
+    },
+    CompactPlayer {
+        enabled: bool,
+    },
     Check {
         expected: String,
         typed: String,
@@ -41,6 +48,11 @@ enum Action {
         artist: String,
         length: Option<u64>,
     },
+}
+
+enum AppEvent {
+    Reply(Value),
+    CompactPlayer { id: u64, enabled: bool },
 }
 
 #[derive(Deserialize)]
@@ -69,12 +81,16 @@ fn accepts(vm: &mut Vm, expected: &str, typed: &str) -> Result<bool, Box<dyn Err
 fn respond(vm: &mut Vm, action: Action) -> Result<Value, Box<dyn Error>> {
     Ok(match action {
         Action::Parse { text, validate } => {
-            if validate {
+            if lyricsfile::looks_like_yaml(&text) {
+                json!(lyricsfile::parse(&text)?.cues)
+            } else if validate {
                 json!(lrc::parse_editor(&text)?)
             } else {
                 json!(lrc::parse(&text))
             }
         }
+        Action::ReadLyricsfile { text } => json!(lyricsfile::parse(&text)?),
+        Action::CompactPlayer { .. } => unreachable!("window actions run on the event loop"),
         Action::Check { expected, typed } => json!(accepts(vm, &expected, &typed)?),
         Action::FindSong { .. } => unreachable!("catalog requests run on a worker thread"),
     })
@@ -167,12 +183,13 @@ fn local_api(path: &str, body: &[u8]) -> Response<Cow<'static, [u8]>> {
 
 fn run() -> Result<(), Box<dyn Error>> {
     let rules = RefCell::new(rules()?);
-    let event_loop = EventLoopBuilder::<Value>::with_user_event().build();
+    let event_loop = EventLoopBuilder::<AppEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
+    let minimum_size = LogicalSize::new(380, 560);
     let window_builder = WindowBuilder::new()
         .with_title("Molo Typer")
         .with_inner_size(LogicalSize::new(1160, 820))
-        .with_min_inner_size(LogicalSize::new(380, 560));
+        .with_min_inner_size(minimum_size);
     #[cfg(target_os = "windows")]
     let window_builder = {
         let icon = Icon::from_resource(1, None)?;
@@ -218,16 +235,24 @@ fn run() -> Result<(), Box<dyn Error>> {
                 thread::spawn(move || {
                     let result =
                         song_catalog::search(&title, &artist, length).map(|matches| json!(matches));
-                    let _ = proxy.send_event(ipc_response(request.id, result));
+                    let _ = proxy.send_event(AppEvent::Reply(ipc_response(request.id, result)));
+                });
+                return;
+            }
+            if let Action::CompactPlayer { enabled } = request.action {
+                let _ = proxy.send_event(AppEvent::CompactPlayer {
+                    id: request.id,
+                    enabled,
                 });
                 return;
             }
             let result =
                 respond(&mut rules.borrow_mut(), request.action).map_err(|error| error.to_string());
-            let _ = proxy.send_event(ipc_response(request.id, result));
+            let _ = proxy.send_event(AppEvent::Reply(ipc_response(request.id, result)));
         })
         .build(&window)?;
 
+    let mut full_window: Option<(PhysicalSize<u32>, bool)> = None;
     event_loop.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
         match event {
@@ -235,7 +260,24 @@ fn run() -> Result<(), Box<dyn Error>> {
                 event: WindowEvent::CloseRequested,
                 ..
             } => *flow = ControlFlow::Exit,
-            Event::UserEvent(response) => {
+            Event::UserEvent(AppEvent::Reply(response)) => {
+                let _ = webview.evaluate_script(&format!("window.receive({response})"));
+            }
+            Event::UserEvent(AppEvent::CompactPlayer { id, enabled }) => {
+                if enabled && full_window.is_none() {
+                    full_window = Some((window.inner_size(), window.is_maximized()));
+                    window.set_maximized(false);
+                    window.set_min_inner_size(Some(LogicalSize::new(320, 220)));
+                    window.set_inner_size(LogicalSize::new(390, 250));
+                } else if !enabled && let Some((size, maximized)) = full_window.take() {
+                    window.set_min_inner_size(Some(minimum_size));
+                    if maximized {
+                        window.set_maximized(true);
+                    } else {
+                        window.set_inner_size(size);
+                    }
+                }
+                let response = ipc_response(id, Ok(json!(enabled)));
                 let _ = webview.evaluate_script(&format!("window.receive({response})"));
             }
             _ => {}

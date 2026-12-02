@@ -17,12 +17,18 @@
   const earlier = byId("editor-earlier");
   const later = byId("editor-later");
   const syncStatus = byId("editor-sync-status");
+  const preview = byId("editor-word-preview");
+  const previewLine = byId("editor-preview-line");
   const timestamp = /^\[(\d+):(\d+)(?:\.(\d*))?\]/;
   const timestampPrefix = /^(?:\[\d+:\d+(?:\.\d*)?\])+/;
   let rows = [];
   let buttons = [];
   let active;
   let cues = [];
+  let yamlCues = [];
+  let yamlCue;
+  let yamlTimer;
+  let yamlPlain;
   let playingRow = -1;
   let menuRow = -1;
   let undoEdit;
@@ -76,6 +82,17 @@
   }
 
   function renderPlayingLine(force = false) {
+    if (!preview.hidden) {
+      const time = audio.ended ? -1 : audio.currentTime;
+      const cue = yamlCues.findLast(({ start, end }) => start <= time && time < (end ?? Infinity));
+      if (cue !== yamlCue || force) {
+        yamlCue = cue;
+        previewLine.replaceChildren(...(cue ? lyricNodes(cue) :
+          [yamlCues.length ? "♪" : yamlPlain || "No timed lyrics."]));
+      }
+      if (cue) highlightWords(previewLine.children, cue, time);
+      return;
+    }
     const cue = Number.isFinite(audio.duration) ?
       cues.findLast(([time]) => time <= Math.round(audio.currentTime * 1000)) : undefined;
     const current = cue?.[1] ?? -1;
@@ -131,6 +148,32 @@
     if (selectedText !== source) {
       if (lineMenu.matches(":popover-open")) lineMenu.hidePopover();
       selectedText = source;
+      const yaml = isLyricsfile(source);
+      preview.hidden = !yaml;
+      byId("editor-show-sync").textContent = yaml ? "Preview" : "Sync lines";
+      byId("editor-help").textContent = yaml ? "Lyricsfile YAML. Play the audio to preview synced lyrics." :
+        "Paste one lyric per line. Shift+Space types a space.";
+      clearTimeout(yamlTimer);
+      if (yaml) {
+        rows = buttons = cues = yamlCues = [];
+        yamlCue = undefined;
+        yamlPlain = "Reading Lyricsfile…";
+        renderPlayingLine(true);
+        renderSelection();
+        yamlTimer = setTimeout(async () => {
+          try {
+            const parsed = await host("read_lyricsfile", { text: source });
+            if (editorLyrics.value !== source) return;
+            yamlCues = parsed.cues;
+            yamlPlain = parsed.plain;
+          } catch {
+            if (editorLyrics.value !== source) return;
+            yamlPlain = "Check the Lyricsfile YAML.";
+          }
+          renderPlayingLine(true);
+        }, 150);
+        return;
+      }
       const offsets = [...source.matchAll(/^\s*\[offset:\s*([+-]?\d+)\s*\]\s*$/gm)];
       const offset = Number(offsets.at(-1)?.[1] ?? 0);
       lyricOffset = Number.isSafeInteger(offset) ? offset : 0;

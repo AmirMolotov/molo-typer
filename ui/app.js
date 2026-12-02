@@ -42,6 +42,9 @@ const listenLyrics = byId("listen-lyrics");
 const listenLyricView = byId("listen-lyric-view");
 const listenFollow = byId("listen-follow");
 const listenToggle = byId("listen-toggle");
+const listenCompact = byId("listen-compact");
+const listenPrevious = byId("listen-previous");
+const listenNext = byId("listen-next");
 const listenSeek = byId("listen-seek");
 const listenProgress = byId("listen-progress");
 const listenRewind = byId("listen-rewind");
@@ -58,6 +61,7 @@ const difficulties = {
 };
 const playModes = {
   standard: { name: "Standard", title: "Play", detail: "The next clip starts as soon as you match the lyric." },
+  words: { name: "Word by Word", title: "Word by Word", detail: "Type the current word to play the next one." },
   memory: { name: "Memory", title: "Memory mode", detail: "Start typing while the lyric is visible. Keep going after it disappears." },
   listen: { name: "Listen", title: "Listen mode", detail: "Listen and type at the same time. Press Enter when you’re ready for the next clip." }
 };
@@ -127,7 +131,9 @@ let listenWheel = { delta: 0, at: 0 };
 
 const selectedDifficulty = () => difficultyField.querySelector(":checked").value;
 const chunk = () => session?.chunks[index];
-const recallMode = () => session && session.mode !== "standard";
+const isRecallMode = (mode) => mode === "memory" || mode === "listen";
+const recallMode = () => session && isRecallMode(session.mode);
+const isLyricsfile = (text) => /^(?:version|metadata)\s*:/m.test(text.trimStart()) || /^\{/.test(text.trimStart());
 const clipLength = () => chunk()
   ? Math.min(chunk().end - chunk().start, session.mode === "listen" && !clipStats?.correcting ? chunk().recallSeconds : Infinity)
   : 0;
@@ -227,7 +233,7 @@ function animateFeedback(element, keyframes, duration) {
 }
 
 function renderStats(current = false) {
-  const best = leaderboardRecords.get(session.id)?.best?.[difficulties[session.difficulty].key];
+  const best = leaderboardRecords.get(session.id)?.best?.[leaderboardKey(session.mode, session.difficulty)];
   byId("score").textContent = number.format(runStats.score);
   byId("streak").textContent = number.format(runStats.streak);
   byId("best-label").textContent = `Best · ${difficulties[session.difficulty].label}`;
@@ -378,7 +384,8 @@ async function start() {
 
 function renderProgress() {
   const total = session.chunks.length;
-  byId("counter").textContent = complete ? `${total} of ${total} clips complete` : `Clip ${index + 1} of ${total}`;
+  const unit = session.mode === "words" ? "Word" : "Clip";
+  byId("counter").textContent = complete ? `${total} of ${total} ${unit.toLowerCase()}s complete` : `${unit} ${index + 1} of ${total}`;
   const steps = byId("steps");
   if (total <= 24) {
     steps.replaceChildren(...session.chunks.map((_, step) => {
@@ -623,6 +630,7 @@ function advance() {
   byId("results-accuracy").textContent = percentage.format(1 - runStats.misses / runStats.inputs);
   byId("results-wpm").textContent = `${byId("wpm-value").textContent} WPM`;
   byId("results-time").textContent = finishTime(finish.time);
+  byId("results-clean").previousElementSibling.textContent = session.mode === "words" ? "Clean words" : "Clean lines";
   byId("results-clean").textContent = `${runStats.clean} / ${session.chunks.length}`;
   byId("results-status").textContent = "";
   byId("results-status").classList.remove("error");
@@ -752,6 +760,7 @@ function withSongWrites(task) {
 
 function updateSetup() {
   const readOnly = songIsReadOnly(editingSong);
+  saveLrc.textContent = isLyricsfile(editorLyrics.value) ? "Save & export Lyricsfile" : "Save & export LRC";
   save.disabled = saveLrc.disabled = busy || readOnly || !(editingSong || audioFile) ||
     !editorLyrics.value.trim() || !songName.value.trim();
   stampLine.disabled = busy || readOnly || !Number.isFinite(editorAudio.duration);
@@ -767,7 +776,7 @@ function updateSetup() {
   document.dispatchEvent(new Event("editorstatechange"));
 }
 
-async function prepareTrack(audio, lyrics, { validate = false, copyAudio = false } = {}) {
+async function prepareTrack(audio, lyrics, { validate = false, copyAudio = false, allowUntimed = false } = {}) {
   const [audioBytes, text] = await Promise.all([audio.arrayBuffer(), lyrics.text()]);
   // Web Audio takes ownership of the buffer, so copy it first when importing a song.
   const audioCopy = copyAudio ? new Blob([audioBytes], { type: "audio/mpeg" }) : undefined;
@@ -776,7 +785,7 @@ async function prepareTrack(audio, lyrics, { validate = false, copyAudio = false
       .catch(() => { throw new Error("This MP3 couldn’t be opened. Choose another MP3 file."); }),
     host("parse", { text, validate })
   ]);
-  if (!cues.length) throw new Error("No timed lyrics found. Use lines like [00:12.50]Your lyric.");
+  if (!cues.length && !allowUntimed) throw new Error("No timed lyrics found. Use lines like [00:12.50]Your lyric.");
   if (cues.some(({ start }) => start >= buffer.duration)) {
     throw new Error("A lyric timestamp is after the audio ends. Check that the files match.");
   }
@@ -855,9 +864,15 @@ function choosePlayMode(entry, report) {
 async function prepareSession({ id, audio, lyrics, title, artist, bpm, cover: artwork }, difficulty, mode) {
   const { buffer, chunks: original } = await prepareTrack(audio, lyrics);
   const target = difficulties[difficulty].target;
-  const chunks = original.map((cue) => {
+  const clips = mode === "words" ? original.flatMap((cue) => (cue.words ?? []).map((word) => ({
+    start: word.start,
+    end: Math.min(word.end ?? cue.end, buffer.duration),
+    lyric: word.text.trim()
+  }))).filter(({ start, end, lyric }) => lyric && start < end).sort((a, b) => a.start - b.start) : original;
+  if (mode === "words" && !clips.length) throw new Error("Word by Word needs a Lyricsfile with word-level timestamps.");
+  const chunks = clips.map((cue) => {
     const lyric = target ? target(cue.lyric) : cue.lyric;
-    if (mode === "standard") return { ...cue, lyric };
+    if (!isRecallMode(mode)) return { ...cue, lyric };
     const length = characters(lyric).filter((character) => !/^\s+$/u.test(character)).length;
     return { ...cue, lyric, recallSeconds: recallDuration(length) };
   }).filter((cue) => cue.lyric);
@@ -1132,6 +1147,35 @@ function renderListenPlayer() {
   listenToggle.disabled = !listening || Boolean(listenAudio.error);
   listenToggle.classList.toggle("playing", playing);
   listenToggle.setAttribute("aria-label", playing ? "Pause song" : listenAudio.ended ? "Replay song" : "Play song");
+  const singleTrack = !listening || savedSongs.length < 2;
+  listenPrevious.disabled = listenNext.disabled = busy || singleTrack;
+}
+
+async function toggleCompactPlayer() {
+  if (busy || listenCompact.disabled || !listening) return;
+  const enabled = listenCompact.getAttribute("aria-pressed") !== "true";
+  listenCompact.disabled = true;
+  try {
+    await host("compact_player", { enabled });
+    byId("listen").classList.toggle("compact-player", enabled);
+    listenCompact.setAttribute("aria-pressed", String(enabled));
+    listenCompact.textContent = enabled ? "Full player" : "Mini player";
+    listenPrevious.hidden = listenNext.hidden = !enabled;
+    byId("topbar").hidden = enabled;
+    window.scrollTo(0, 0);
+  } catch {
+    listenStatus("The window couldn’t change size.", true);
+  } finally {
+    listenCompact.disabled = false;
+    listenCompact.focus({ preventScroll: true });
+  }
+}
+
+function stepListening(step) {
+  if (busy || !listening || savedSongs.length < 2) return;
+  const index = savedSongs.findIndex(({ id }) => id === listening.id);
+  const next = (index + step + savedSongs.length) % savedSongs.length;
+  openListen(savedSongs[next], { autoplay: !listenAudio.paused || listenAudio.ended });
 }
 
 function seekListen(position) {
@@ -1181,18 +1225,40 @@ function latestListenCue(time) {
   return low - 1;
 }
 
+function lyricNodes(cue) {
+  if (!cue.words?.length) return [document.createTextNode(cue.lyric)];
+  return cue.words.map(({ text }) => {
+    const word = document.createElement("span");
+    word.textContent = text;
+    return word;
+  });
+}
+
+function highlightWords(nodes, cue, time) {
+  cue.words?.forEach(({ start, end }, index) => {
+    nodes[index]?.classList.toggle("sung-word", time >= start && time < (end ?? cue.end ?? Infinity));
+  });
+}
+
 function updateListenCue(motion = true) {
   if (!listening || !listenCues.length) return;
   const time = listenAudio.currentTime;
   const latest = latestListenCue(time);
-  const cue = listenCues[latest];
-  const active = cue && !listenAudio.ended && (cue.end === null || time < cue.end) ? latest : -1;
+  let active = listenAudio.ended ? -1 : latest;
+  while (active >= 0 && listenCues[active].end !== null && listenCues[active].end <= time) active--;
   const center = listenBrowse ?? active;
   const anchor = center >= 0 ? center : latest + 1;
   const indices = center >= 0
     ? [center - 1, center, center + 1, center + 2]
     : [latest, -1, latest + 1, latest + 2];
   const key = `${indices.join(",")}:${active}:${listenBrowse !== null}`;
+  const highlight = () => {
+    for (const row of listenLyrics.children) {
+      const cue = listenCues[row.dataset.cue];
+      if (cue) highlightWords(row.firstElementChild.children, cue, listenAudio.ended ? -1 : time);
+    }
+  };
+  highlight();
   if (listenWindow.key === key) return;
   const direction = listenWindow.anchor === null ? 0 : anchor - listenWindow.anchor;
   const slide = motion && Math.abs(direction) === 1 && !matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1215,7 +1281,8 @@ function updateListenCue(motion = true) {
       if (cue) {
         const jump = document.createElement("button");
         jump.type = "button";
-        jump.textContent = cue.lyric;
+        jump.replaceChildren(...lyricNodes(cue));
+        jump.classList.toggle("word-synced", Boolean(cue.words?.length));
         jump.dir = "auto";
         jump.addEventListener("click", () => seekListen(cue.start));
         row.append(jump);
@@ -1249,6 +1316,7 @@ function updateListenCue(motion = true) {
   listenWindow = { anchor, key };
   listenFollow.hidden = listenBrowse === null;
   listenLyrics.classList.toggle("browsing", listenBrowse !== null);
+  highlight();
 }
 
 function browseListenLyrics(step, motion) {
@@ -1267,13 +1335,19 @@ function tickListenLyrics() {
   listenFrame = requestAnimationFrame(tickListenLyrics);
 }
 
-function openListen(entry) {
+function openListen(entry, { autoplay = true } = {}) {
+  const report = listening ? listenStatus : libraryStatus;
   return runSetup("Loading lyrics…", async () => {
-    listenCues = await host("parse", { text: await entry.lyrics.text() });
+    const text = await entry.lyrics.text();
+    const { cues, plain } = isLyricsfile(text) ? await host("read_lyricsfile", { text })
+      : { cues: await host("parse", { text }) };
+    stopListening();
+    listenCues = cues;
     listening = entry;
     listenUrl = URL.createObjectURL(entry.audio);
     listenLyrics.hidden = !listenCues.length;
     byId("listen-no-lyrics").hidden = Boolean(listenCues.length);
+    byId("listen-no-lyrics").textContent = plain?.trim() || "No timed lyrics for this song.";
     byId("listen-title").textContent = entry.title;
     byId("listen-artist").textContent = entry.artist;
     const languages = lyricLanguageLabel(entry.lyricLanguages);
@@ -1282,11 +1356,11 @@ function openListen(entry) {
     listenStatus("");
     listenAudio.src = listenUrl;
     libraryStatus("");
-    showPage("listen");
+    if (byId("listen").hidden) showPage("listen");
     renderListenPlayer();
     updateListenCue();
-    playListening();
-  }, libraryStatus);
+    if (autoplay) playListening();
+  }, report).finally(renderListenPlayer);
 }
 
 function openLibrary(storeName) {
@@ -1417,7 +1491,7 @@ function renderLeaderboards(id, record, difficulty, expanded, selectedMode = "st
   summary.textContent = "Leaderboards";
   const modePicker = document.createElement("select");
   modePicker.setAttribute("aria-label", "Leaderboard mode");
-  for (const mode of ["standard", "memory", "listen"]) modePicker.add(new Option(modeName(mode), mode));
+  for (const mode of Object.keys(playModes)) modePicker.add(new Option(modeName(mode), mode));
   modePicker.value = selectedMode;
   const content = document.createElement("div");
   const renderBoard = () => {
@@ -1462,10 +1536,10 @@ function leaderboardGrid(runs, mode = "standard") {
     const section = document.createElement("section");
     const heading = document.createElement("h3");
     const list = document.createElement("ol");
-    heading.textContent = byTime ? "Fastest finish" : mode === "standard" ? "Highest score" : "Highest word accuracy";
+    heading.textContent = byTime ? "Fastest finish" : isRecallMode(mode) ? "Highest word accuracy" : "Highest score";
     for (const run of rankRuns(runs, byTime)) {
       const item = document.createElement("li");
-      const score = mode === "standard" ? `${number.format(run.score)} pts` : percentage.format(run.score);
+      const score = isRecallMode(mode) ? percentage.format(run.score) : `${number.format(run.score)} pts`;
       const time = finishTime(run.time);
       const primary = document.createElement("strong");
       const secondary = document.createElement("span");
@@ -1536,9 +1610,9 @@ async function recordFinish(track, stats, finish, result) {
     renderLibrary();
     if (!byId("history").hidden) loadHistory();
     if (session === track) {
-      if (track.mode === "standard") renderStats(!complete);
+      if (!isRecallMode(track.mode)) renderStats(!complete);
       if (complete && runStats === stats && (personalBest || personalFastest)) {
-        const scoreLabel = track.mode === "standard" ? "best score" : "best word accuracy";
+        const scoreLabel = isRecallMode(track.mode) ? "best word accuracy" : "best score";
         const summary = personalBest && personalFastest ? `${scoreLabel} and fastest finish` : personalBest ? scoreLabel : "fastest finish";
         const record = `New ${modeName(track.mode)} · ${difficulties[track.difficulty].label} ${summary}!`;
         status(`${result} ${record}`);
@@ -1626,7 +1700,7 @@ function openEditor(from, entry) {
   });
 }
 
-function saveSong(exportLrc) {
+function saveSong(exportLyrics) {
   if (save.disabled || songIsReadOnly(editingSong)) return;
   const title = songName.value.trim();
   const artist = artistName.value.trim() || "Unknown artist";
@@ -1637,19 +1711,23 @@ function saveSong(exportLrc) {
     return;
   }
   const lyrics = new Blob([editorLyrics.value], { type: "text/plain" });
+  const yaml = isLyricsfile(editorLyrics.value);
+  const label = yaml ? "Lyricsfile" : "LRC";
+  const extension = yaml ? ".lyricsfile.yaml" : ".lrc";
   return runSetup("Checking audio and lyric timestamps…", async () => {
     const { buffer, audioCopy } = await prepareTrack(editingSong?.audio ?? audioFile, lyrics, {
       validate: true,
-      copyAudio: !editingSong
+      copyAudio: !editingSong,
+      allowUntimed: yaml
     });
     let destination;
-    if (exportLrc) {
-      sourceStatus("Choose where to save the LRC…");
+    if (exportLyrics) {
+      sourceStatus(`Choose where to save the ${label}…`);
       const filename = title.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").replace(/[. ]+$/, "") || "lyrics";
       try {
         destination = await window.showSaveFilePicker({
-          suggestedName: `${filename}.lrc`,
-          types: [{ description: "Timed lyrics", accept: { "text/plain": [".lrc"] } }],
+          suggestedName: `${filename}${extension}`,
+          types: [{ description: label, accept: yaml ? { "application/yaml": [extension] } : { "text/plain": [extension] } }],
           excludeAcceptAllOption: true
         });
       } catch (error) {
@@ -1683,7 +1761,7 @@ function saveSong(exportLrc) {
         try {
           await lyrics.stream().pipeTo(await destination.createWritable());
         } catch {
-          throw new Error("The LRC couldn’t be exported. Choose a writable folder and try again.");
+          throw new Error(`The ${label} couldn’t be exported. Choose a writable folder and try again.`);
         }
       }
       try {
@@ -1761,17 +1839,19 @@ async function importLyrics() {
   const file = lrc.files[0];
   if (!file) return;
   lrc.value = "";
-  if (!/\.(lrc|txt)$/i.test(file.name)) {
-    sourceStatus("Choose a file ending in .lrc or .txt.", true);
+  const yaml = /\.lyricsfile\.ya?ml$/i.test(file.name);
+  if (!yaml && !/\.(lrc|txt)$/i.test(file.name)) {
+    sourceStatus("Choose a .lyricsfile.yaml, .lrc or .txt file.", true);
     return;
   }
   if (editorLyrics.value && editorLyrics.value !== loadedLyrics && !window.confirm("Replace the lyrics in the editor?")) return;
   await runSetup("Reading lyrics…", async () => {
     const text = await file.text();
+    const parsed = yaml ? await host("read_lyricsfile", { text }) : undefined;
     editorLyrics.value = text;
     loadedLyrics = editorLyrics.value;
     editorDirty = true;
-    const metadata = [...text.matchAll(/^\s*\[(?:la|lang|language):([^\]\r\n]+)\]/gim)]
+    const metadata = parsed ? [parsed.language].filter(Boolean) : [...text.matchAll(/^\s*\[(?:la|lang|language):([^\]\r\n]+)\]/gim)]
       .flatMap(([, value]) => value.split(","));
     if (!editorLanguages.value.trim()) editorLanguages.value = normalizeLyricLanguages(metadata).join(", ");
     sourceStatus("");
@@ -1850,6 +1930,9 @@ byId("try-again").addEventListener("click", () => {
   resetRun();
 });
 byId("listen-back").addEventListener("click", () => showPage("song-library"));
+listenCompact.addEventListener("click", toggleCompactPlayer);
+listenPrevious.addEventListener("click", () => stepListening(-1));
+listenNext.addEventListener("click", () => stepListening(1));
 byId("listen-play-track").addEventListener("click", () => {
   choosePlayMode(listening, listenStatus);
 });

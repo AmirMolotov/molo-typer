@@ -3,9 +3,18 @@ use std::collections::BTreeMap;
 
 #[derive(Debug, Serialize, PartialEq)]
 pub struct Chunk {
-    start: f64,
-    end: Option<f64>,
-    lyric: String,
+    pub start: f64,
+    pub end: Option<f64>,
+    pub lyric: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub words: Vec<TimedWord>,
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+pub struct TimedWord {
+    pub start: f64,
+    pub end: Option<f64>,
+    pub text: String,
 }
 
 pub fn parse(input: &str) -> Vec<Chunk> {
@@ -77,6 +86,7 @@ fn parse_lines(input: &str, validate: bool) -> Result<Vec<Chunk>, String> {
             continue;
         }
         chunks.push(Chunk {
+            words: Vec::new(),
             start: start as f64 / 1000.0,
             end: timeline.peek().map(|(time, _)| *time as f64 / 1000.0),
             lyric: lyrics
@@ -160,12 +170,14 @@ mod tests {
                 Chunk {
                     start: 1.05,
                     end: Some(1.9),
-                    lyric: "Same words Second voice".into()
+                    lyric: "Same words Second voice".into(),
+                    words: Vec::new(),
                 },
                 Chunk {
                     start: 5.1,
                     end: None,
-                    lyric: "Same words".into()
+                    lyric: "Same words".into(),
+                    words: Vec::new(),
                 },
             ]
         );
