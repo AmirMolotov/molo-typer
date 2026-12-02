@@ -567,8 +567,8 @@ main:has(.compact-player:not([hidden])) { width: calc(100% - 24px); padding-bloc
   border-inline-end: 2px solid currentColor;
   transform: rotate(45deg);
 }
-.play-mode-options button:is(:hover, :focus-visible) { border-color: var(--accent); background: var(--subtle-hover); }
-.play-mode-options button:is(:hover, :focus-visible) strong { color: var(--accent); }
+.play-mode-options button:enabled:is(:hover, :focus-visible) { border-color: var(--accent); background: var(--subtle-hover); }
+.play-mode-options button:enabled:is(:hover, :focus-visible) strong { color: var(--accent); }
 #delete-detail { margin-top: 10px; color: var(--muted); }
 .danger { background: var(--error); }
 .danger:hover:not(:disabled) { background: color-mix(in srgb, var(--error) 82%, white); }

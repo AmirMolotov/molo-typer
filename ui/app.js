@@ -854,21 +854,40 @@ async function runSetup(message, task, report = sourceStatus) {
   }
 }
 
-function choosePlayMode(entry, report) {
+async function choosePlayMode(entry, report) {
   if (!entry || busy || modePicker.open) return;
-  pendingPlay = { entry, report };
+  const choice = pendingPlay = { entry, report };
+  const wordMode = modePicker.querySelector('[data-mode="words"]');
+  const detail = byId("word-mode-detail");
+  wordMode.disabled = true;
+  detail.textContent = "Checking word timings…";
   byId("play-modes-track").textContent = entry.title;
   modePicker.showModal();
+  let supported = false;
+  try {
+    const cues = entry === listening ? listenCues : await host("parse", { text: await entry.lyrics.text() });
+    const duration = entry === listening && Number.isFinite(listenAudio.duration) ? listenAudio.duration : Infinity;
+    supported = wordClips(cues, duration).length > 0;
+  } catch {
+    // The other modes can still surface their own loading errors.
+  }
+  if (choice !== pendingPlay || !modePicker.open) return;
+  wordMode.disabled = !supported;
+  detail.textContent = supported ? "Play and type one timed word at a time." : "Requires word-synced lyrics.";
+}
+
+function wordClips(cues, duration) {
+  return cues.flatMap((cue) => (cue.words ?? []).map((word) => ({
+    start: word.start,
+    end: Math.min(word.end ?? cue.end ?? duration, duration),
+    lyric: word.text.trim()
+  }))).filter(({ start, end, lyric }) => lyric && start < end).sort((a, b) => a.start - b.start);
 }
 
 async function prepareSession({ id, audio, lyrics, title, artist, bpm, cover: artwork }, difficulty, mode) {
   const { buffer, chunks: original } = await prepareTrack(audio, lyrics);
   const target = difficulties[difficulty].target;
-  const clips = mode === "words" ? original.flatMap((cue) => (cue.words ?? []).map((word) => ({
-    start: word.start,
-    end: Math.min(word.end ?? cue.end, buffer.duration),
-    lyric: word.text.trim()
-  }))).filter(({ start, end, lyric }) => lyric && start < end).sort((a, b) => a.start - b.start) : original;
+  const clips = mode === "words" ? wordClips(original, buffer.duration) : original;
   if (mode === "words" && !clips.length) throw new Error("Word by Word needs a Lyricsfile with word-level timestamps.");
   const chunks = clips.map((cue) => {
     const lyric = target ? target(cue.lyric) : cue.lyric;
@@ -1905,11 +1924,12 @@ byId("cancel-play-modes").addEventListener("click", () => {
 });
 const modeButtons = Array.from(modePicker.querySelectorAll("[data-mode]"));
 modePicker.addEventListener("keydown", (event) => {
-  const active = modeButtons.indexOf(event.target);
+  const enabledModes = modeButtons.filter((button) => !button.disabled);
+  const active = enabledModes.indexOf(event.target);
   if (active === -1 || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
   event.preventDefault();
   const direction = event.key === "ArrowUp" ? -1 : 1;
-  modeButtons[(active + direction + modeButtons.length) % modeButtons.length].focus();
+  enabledModes[(active + direction + enabledModes.length) % enabledModes.length].focus();
 });
 for (const button of modeButtons) {
   button.addEventListener("click", async () => {
