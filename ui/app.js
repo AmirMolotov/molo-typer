@@ -61,11 +61,10 @@ const difficulties = {
 };
 const playModes = {
   standard: { name: "Standard", title: "Play", detail: "The next clip starts as soon as you match the lyric." },
-  words: { name: "Word by Word", title: "Word by Word", detail: "Type the current word to play the next one." },
   memory: { name: "Memory", title: "Memory mode", detail: "Start typing while the lyric is visible. Keep going after it disappears." },
   listen: { name: "Listen", title: "Listen mode", detail: "Listen and type at the same time. Press Enter when you’re ready for the next clip." }
 };
-const modeName = (mode) => playModes[mode].name;
+const modeName = (mode) => mode === "words" ? "Word by Word" : playModes[mode].name;
 const number = new Intl.NumberFormat();
 const percentage = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
 const finishDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -176,15 +175,23 @@ function openManager(from) {
   showPage("library-manager");
 }
 
-function normalLyric(lyric) {
+function withoutAsides(lyric, preserveOffsets = false) {
   const openings = [];
   let result = "";
   for (const character of lyric) {
     if (character === "(") openings.push(result.length);
-    if (character === ")" && openings.length) result = result.slice(0, openings.pop());
+    if (character === ")" && openings.length) {
+      const start = openings.pop();
+      const padding = preserveOffsets ? "\0".repeat(result.length + 1 - start) : "";
+      result = result.slice(0, start) + padding;
+    }
     else result += character;
   }
-  return result.trim().replace(/\s+/g, " ").toLowerCase();
+  return result;
+}
+
+function normalLyric(lyric) {
+  return withoutAsides(lyric).trim().replace(/\s+/g, " ").toLowerCase();
 }
 
 function easyLyric(lyric) {
@@ -292,6 +299,7 @@ function draw() {
     gameProgress.value = position;
     const songTime = renderSongTime("game", position, duration);
     if (gameProgress.getAttribute("aria-valuetext") !== songTime) gameProgress.setAttribute("aria-valuetext", songTime);
+    updatePracticeWord(source ? position : -1);
   }
   if (source) frame = requestAnimationFrame(draw);
 }
@@ -384,8 +392,7 @@ async function start() {
 
 function renderProgress() {
   const total = session.chunks.length;
-  const unit = session.mode === "words" ? "Word" : "Clip";
-  byId("counter").textContent = complete ? `${total} of ${total} ${unit.toLowerCase()}s complete` : `${unit} ${index + 1} of ${total}`;
+  byId("counter").textContent = complete ? `${total} of ${total} clips complete` : `Clip ${index + 1} of ${total}`;
   const steps = byId("steps");
   if (total <= 24) {
     steps.replaceChildren(...session.chunks.map((_, step) => {
@@ -401,22 +408,66 @@ function renderProgress() {
   }
 }
 
+function timedTypingRanges(cue, difficulty, expected) {
+  if (!cue.words?.length || cue.words.map(({ text }) => text).join("") !== cue.sourceLyric) return [];
+  const transform = difficulties[difficulty].target ?? ((text) => text);
+  // Keep the original word boundaries while mapping around omitted asides.
+  const source = difficulty === "normal" ? withoutAsides(cue.sourceLyric, true) : cue.sourceLyric;
+  const typingText = (text) => characters(transform(text.replaceAll("\0", "")));
+  let offset = 0;
+  return cue.words.flatMap((word) => {
+    const text = typingText(source.slice(offset, offset + word.text.length).trim());
+    offset += word.text.length;
+    const end = typingText(source.slice(0, offset).trimEnd()).length;
+    const start = end - text.length;
+    if (!text.length || text.some((character, index) => character !== expected[start + index])) return [];
+    return [{ start, end, time: word.start, until: word.end ?? cue.end }];
+  });
+}
+
+function updatePracticeWord(time) {
+  if (complete || session.race) return;
+  if (session.mode === "listen" && clipStats.correcting && !lyric.hidden) {
+    highlightWords(lyric.children, chunk(), time);
+  } else if (session.mode === "standard" && clipStats.timedTyping?.length) {
+    const word = clipStats.timedTyping.findLast(({ time: start, until }) => time >= start && time < until);
+    if (word === clipStats.sungWord) return;
+    clipStats.sungWord = word;
+    paintLyric(clipStats.prefix, typing.getAttribute("aria-invalid") === "true");
+  }
+}
+
 function paintLyric(prefix = 0, mistake = false) {
   const copy = document.createElement("span");
   copy.className = "lyric-copy";
+  const sung = clipStats.sungWord;
+  const part = (start, end) => expected.slice(start, end).join("");
+  function append(target, start, end) {
+    const from = Math.max(start, sung?.start ?? end);
+    const to = Math.min(end, sung?.end ?? start);
+    if (from >= to) {
+      target.append(part(start, end));
+      return;
+    }
+    const mark = document.createElement("span");
+    mark.className = "sung-typing";
+    mark.textContent = part(from, to);
+    target.append(part(start, from), mark, part(to, end));
+  }
   const matched = document.createElement("span");
   matched.className = "typed";
-  matched.textContent = expected.slice(0, prefix).join("");
+  append(matched, 0, prefix);
   const next = document.createElement("span");
   if (prefix < expected.length) {
     next.className = mistake ? "next mistake" : "next";
-    next.textContent = expected[prefix];
+    append(next, prefix, prefix + 1);
   } else if (mistake) {
     next.className = "extra";
     next.setAttribute("aria-hidden", "true");
     next.textContent = "\u200b";
   }
-  copy.append(matched, next, expected.slice(prefix + 1).join(""));
+  copy.append(matched, next);
+  append(copy, prefix + 1, expected.length);
   lyric.replaceChildren(copy);
 }
 
@@ -462,6 +513,9 @@ function showChunk() {
   }));
   upcoming.hidden = !upcoming.childElementCount;
   clipStats = { prefix: 0, mistake: false, timingOpen: true, input: [], wrongAnswers: [] };
+  if (session.mode === "standard" && !session.race) {
+    clipStats.timedTyping = timedTypingRanges(chunk(), session.difficulty, expected);
+  }
   waveform = measureWave();
   lyric.classList.remove("complete");
   typing.value = "";
@@ -531,8 +585,9 @@ function submitRecallLine() {
   stop();
   clipStats.correcting = true;
   play.disabled = replay.disabled = recallSubmit.disabled = typing.disabled = true;
-  lyric.hidden = true;
-  lyric.replaceChildren();
+  const timedReplay = session.mode === "listen" && Boolean(chunk().words?.length);
+  lyric.hidden = !timedReplay;
+  lyric.replaceChildren(...(timedReplay ? lyricNodes(chunk()) : []));
   transcript.replaceChildren();
   cue.classList.add("correcting");
   recallPrompt.textContent = "Correction replay";
@@ -630,7 +685,6 @@ function advance() {
   byId("results-accuracy").textContent = percentage.format(1 - runStats.misses / runStats.inputs);
   byId("results-wpm").textContent = `${byId("wpm-value").textContent} WPM`;
   byId("results-time").textContent = finishTime(finish.time);
-  byId("results-clean").previousElementSibling.textContent = session.mode === "words" ? "Clean words" : "Clean lines";
   byId("results-clean").textContent = `${runStats.clean} / ${session.chunks.length}`;
   byId("results-status").textContent = "";
   byId("results-status").classList.remove("error");
@@ -854,44 +908,19 @@ async function runSetup(message, task, report = sourceStatus) {
   }
 }
 
-async function choosePlayMode(entry, report) {
+function choosePlayMode(entry, report) {
   if (!entry || busy || modePicker.open) return;
-  const choice = pendingPlay = { entry, report };
-  const wordMode = modePicker.querySelector('[data-mode="words"]');
-  const detail = byId("word-mode-detail");
-  wordMode.disabled = true;
-  detail.textContent = "Checking word timings…";
+  pendingPlay = { entry, report };
   byId("play-modes-track").textContent = entry.title;
   modePicker.showModal();
-  let supported = false;
-  try {
-    const cues = entry === listening ? listenCues : await host("parse", { text: await entry.lyrics.text() });
-    const duration = entry === listening && Number.isFinite(listenAudio.duration) ? listenAudio.duration : Infinity;
-    supported = wordClips(cues, duration).length > 0;
-  } catch {
-    // The other modes can still surface their own loading errors.
-  }
-  if (choice !== pendingPlay || !modePicker.open) return;
-  wordMode.disabled = !supported;
-  detail.textContent = supported ? "Play and type one timed word at a time." : "Requires word-synced lyrics.";
-}
-
-function wordClips(cues, duration) {
-  return cues.flatMap((cue) => (cue.words ?? []).map((word) => ({
-    start: word.start,
-    end: Math.min(word.end ?? cue.end ?? duration, duration),
-    lyric: word.text.trim()
-  }))).filter(({ start, end, lyric }) => lyric && start < end).sort((a, b) => a.start - b.start);
 }
 
 async function prepareSession({ id, audio, lyrics, title, artist, bpm, cover: artwork }, difficulty, mode) {
   const { buffer, chunks: original } = await prepareTrack(audio, lyrics);
   const target = difficulties[difficulty].target;
-  const clips = mode === "words" ? wordClips(original, buffer.duration) : original;
-  if (mode === "words" && !clips.length) throw new Error("Word by Word needs a Lyricsfile with word-level timestamps.");
-  const chunks = clips.map((cue) => {
+  const chunks = original.map((cue) => {
     const lyric = target ? target(cue.lyric) : cue.lyric;
-    if (!isRecallMode(mode)) return { ...cue, lyric };
+    if (!isRecallMode(mode)) return { ...cue, lyric, sourceLyric: cue.lyric };
     const length = characters(lyric).filter((character) => !/^\s+$/u.test(character)).length;
     return { ...cue, lyric, recallSeconds: recallDuration(length) };
   }).filter((cue) => cue.lyric);

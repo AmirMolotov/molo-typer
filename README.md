@@ -11,14 +11,14 @@ From the project folder, run `cargo run` with Rust 1.88 or newer, the Windows C+
 ## Play
 
 1. Open **Lyric Editor** from the main menu to select an MP3 and paste or import its lyrics. The app fills in the title and artist from the MP3 tags when available. Review the names, add optional cover art, and select **Save to library** or **Save & export** in the lyric file’s format.
-2. In **Song select**, choose a difficulty, select **Play**, and pick **Standard**, **Word by Word**, **Memory**, or **Listen**. Select **Preview** to hear the full song with highlighted lyrics. Use the seek bar, the 10-second skip buttons, or a lyric line to jump to a timestamp.
+2. In **Song select**, choose a difficulty, select **Play**, and pick **Standard**, **Memory**, or **Listen**. Select **Preview** to hear the full song with highlighted lyrics. Use the seek bar, the 10-second skip buttons, or a lyric line to jump to a timestamp.
 3. In **Standard**, type the lyric anywhere in the window. Correct characters brighten as you type. A blinking cursor marks your position, and the next two lyrics appear below it. The player shows elapsed and remaining time for the full song.
 4. A correct line starts the next clip immediately. If the audio ends first, the app waits for you to finish typing. Click **Replay** or press **Esc** to hear the current clip again.
 5. At the end, review your score, misses, accuracy, typing speed, time, and clean lines. Choose **Try again** or **Pick another song**.
 
 The library stores your audio, lyrics, and optional cover art in the app’s local WebView2 profile at `%LOCALAPPDATA%\Molo Typer\WebView2`. Cover art can be PNG, JPEG, WebP, or GIF. MP3 tag detection uses [jsmediatags](https://github.com/aadsm/jsmediatags) under the BSD 3-Clause license.
 
-**Word by Word** plays one timed word or segment at a time. Match it to advance. Choose a song with word-synced Lyricsfile lyrics to play this mode.
+With word-synced Lyricsfile lyrics, **Standard** highlights the word you’re hearing as you type. **Listen** shows the same timing during correction replays, after you submit your answer.
 
 Select **Mini player** in a song preview to shrink the window. Use **Previous**, **Play/Pause**, or **Next** to control playback. **Full player** restores the window and lyric view at the current playback position.
 
@@ -68,7 +68,7 @@ Each completed clip earns 100 points. A clean clip earns 15 extra points per con
 
 Misses count newly entered characters that differ from the lyric at that position. Corrections leave earlier misses in the run total. Accuracy is the percentage of newly entered characters that matched.
 
-Open **Leaderboards** under a saved song, then choose **Standard**, **Word by Word**, **Memory**, or **Listen**. Each board uses the selected difficulty. Standard and Word by Word rank points and finish time. Memory and Listen rank word accuracy and active time, with automatic correction replays excluded. Each board shows the best five and fastest five completed runs. Standard results recorded under earlier difficulty rules appear under **Previous rules**.
+Open **Leaderboards** under a saved song, then choose **Standard**, **Memory**, or **Listen**. Each board uses the selected difficulty. Standard ranks points and finish time. Memory and Listen rank word accuracy and active time, with automatic correction replays excluded. Each board shows the best five and fastest five completed runs. Standard results recorded under earlier difficulty rules appear under **Previous rules**.
 
 ## LRC format
 

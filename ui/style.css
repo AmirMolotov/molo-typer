@@ -678,6 +678,12 @@ progress::-webkit-progress-value { background: var(--accent); }
 .lyric .next { text-decoration: underline; text-decoration-thickness: 2px; text-decoration-color: var(--accent); text-underline-offset: .17em; }
 .lyric .mistake { color: var(--error); text-decoration-color: var(--error); }
 .lyric .extra { border-inline-start: 2px solid var(--error); }
+.lyric .sung-typing { background: color-mix(in srgb, var(--accent) 21%, transparent); border-radius: 4px; }
+.lyric .sung-typing:not(.typed *, .mistake *) { color: var(--accent); }
+.cue.correcting .lyric { font: 400 1.5rem/1.35 "Segoe UI", system-ui, sans-serif; color: var(--ink); white-space: pre-wrap; }
+@media (forced-colors: active) {
+  .lyric .sung-typing { outline: 1px solid Highlight; outline-offset: -1px; }
+}
 .transcript { min-height: 1.5em; color: var(--muted); font-size: 1.12rem; line-height: 1.5; white-space: break-spaces; overflow-wrap: anywhere; }
 .transcript .mismatch { color: var(--error); }
 .up-next { display: grid; gap: 5px; margin: 0 0 16px; color: var(--ink); font: 700 clamp(1rem, 2.5vw, 1.35rem)/1.3 Barlow, sans-serif; }
